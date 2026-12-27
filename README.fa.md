@@ -1,0 +1,78 @@
+<div align="center" dir="rtl">
+
+<img src="store/promo-marquee-1400x560.png" alt="بنر CursorPilot" width="100%" />
+
+# CursorPilot
+
+**افزونه متن‌باز و فوق‌کم‌توکن کروم با نشانگر موس هوش مصنوعی روی صفحه**
+
+*جایگزین متن‌باز و BYOK الهام‌گرفته از Claude in Chrome — با پشتیبانی از Gemini، OpenAI، Anthropic Claude، OpenRouter، Ollama و پل محلی (Local Agent Bridge).*
+
+[![CI](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-1.1.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
+[![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
+
+**[English README](README.md)** · **[سیاست حریم خصوصی](PRIVACY_POLICY.md)** · **[راهنمای Chrome Web Store](store/STORE_LISTING.md)** · **[دانلود نسخه انتشار](https://github.com/MohammadBidkhori/CursorPilot/releases)**
+
+</div>
+
+---
+
+<div dir="rtl">
+
+## چرا CursorPilot؟
+
+بیشتر ایجنت‌های مرورگر با ارسال HTML خام یا اسکرین‌شات‌های سنگین در هر مرحله، **هزاران توکن** هدر می‌دهند.
+
+**CursorPilot v1.1** با ترکیب ۵ تکنیک بهینه‌سازی، مصرف توکن را تا **۹۸.۶٪ نسبت به HTML خام** و در مراحل بعدی تا **۹۷.۱٪ نسبت به اسنپ‌شات کامل** کاهش می‌دهد؛ آن هم در کنار یک **نشانگر موس هوش مصنوعی انیمیشنی** روی صفحه:
+
+1. **فشرده‌سازی نمادین DOM** (`L`=لینک، `B`=دکمه، `I(type)`=ورودی، `T`=textarea، `S`=select) + حذف لینک‌های تکراری و مخفی‌سازی خودکار رمز عبور (`***`).
+2. **Delta DOM Diffing**: در مراحل ۲ به بعد روی همان صفحه، فقط عناصر `ADDED`، `CHANGED` و `REMOVED` ارسال می‌شوند.
+3. **اجرای دسته‌ای اکشن‌ها (Multi-Action Batching)**: امکان اجرای همزمان تا ۴ اکشن مستقل در یک نوبت API (مثلاً پر کردن ایمیل + رمز + کلیک ورود در یک درخواست!).
+4. **امتیازدهی مرتبط با هدف (Goal-Relevance Scoring)**: اولویت‌دهی به عناصری که با دستور کاربر مرتبط هستند.
+5. **Prompt Caching و حالت متنی پیش‌فرض**: فعال‌سازی کش پرامپت سیستم در Anthropic و خاموش بودن پیش‌فرض اسکرین‌شات.
+
+### بنچمارک واقعی مصرف توکن
+
+خروجی واقعی اسکریپت `node scripts/benchmark-tokens.mjs`:
+
+</div>
+
+| Page Type | Elements | Raw HTML | JSON DOM | CursorPilot v1.1 Compact | Step-2 Delta | Savings vs HTML | Delta Savings |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Login / Auth Form | 8 | ~4,500 | ~267 | **~102** | **~24** | **97.7%** | **76.5%** |
+| E-Commerce Product Page | 45 | ~28,750 | ~1,255 | **~446** | **~24** | **98.4%** | **94.6%** |
+| Large Portal / Docs Page | 90 | ~60,000 | ~2,436 | **~834** | **~24** | **98.6%** | **97.1%** |
+
+<div dir="rtl">
+
+## امکانات کلیدی
+
+- **نشانگر موس هوش مصنوعی روی صفحه (Shadow DOM)** با حرکت نرم، هایلایت عنصر هدف، افکت موج کلیک و دکمه توقف سریع.
+- **مقاوم در برابر SPA (React / Vue / Next.js)**: استفاده از native value setter و یافتن مجدد عنصر بر اساس fingerprint در صورت re-render شدن صفحه.
+- **سوال تعاملی از کاربر (`ask_user`)**: هرجا فرم به اطلاعات شخصی یا تأیید نیاز داشت، می‌پرسد و پس از پاسخ شما ادامه می‌دهد.
+- **پشتیبانی از همه مدل‌ها**: Gemini، OpenAI، Anthropic Claude، سرویس‌دهنده‌های سازگار با OpenAI (مثل OpenRouter و Ollama) و پل محلی.
+- **رابط کاربری دوزبانه با فونت فارسی Vazirmatn**: چیدمان دقیق RTL با استایل گرم و مدرن الهام‌گرفته از Claude.
+- **حریم خصوصی کامل**: صفر سرور واسط، صفر ردیابی، ذخیره کلیدها فقط در `chrome.storage.local` و مخفی‌سازی خودکار رمز عبور.
+
+## نصب سریع در کروم
+
+1. مخزن را دانلود یا کلون کنید (یا فایل ZIP را از [Releases](https://github.com/MohammadBidkhori/CursorPilot/releases) بگیرید).
+2. در کروم به `chrome://extensions` بروید و **Developer mode** را روشن کنید.
+3. روی **Load unpacked** بزنید و پوشه `extension/` را انتخاب کنید.
+4. از بخش **تنظیمات** افزونه، کلید API سرویس‌دهنده دلخواه خود را وارد کنید (یا سرور پل محلی را با `node bridge/server.mjs` اجرا کنید).
+
+## اجرای تست‌ها و ساخت بسته انتشار
+
+```bash
+node --test tests/protocol.test.mjs tests/bridge.test.mjs
+node scripts/benchmark-tokens.mjs
+node scripts/pack-release.mjs
+```
+
+## مجوز
+
+منتشرشده تحت مجوز [MIT](LICENSE) © 2026 محمد بیدخوری.
+
+</div>
