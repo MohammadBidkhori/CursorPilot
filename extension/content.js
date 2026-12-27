@@ -107,7 +107,9 @@
       display: block;
       width: 30px;
       height: 30px;
-      transform-origin: 4px 3px;
+      margin-left: -5px;
+      margin-top: -3px;
+      transform-origin: 5px 3px;
       transition: transform 0.12s ease;
     }
     .cp-trail {
@@ -126,8 +128,8 @@
     }
     .cp-cursor-label {
       position: absolute;
-      left: 22px;
-      top: 18px;
+      left: 18px;
+      top: 16px;
       background: rgba(38, 38, 36, 0.94);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
@@ -750,9 +752,101 @@
     if (!el) {
       throw new Error(`Element [${id}] not found on current page.`);
     }
-    el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
-    await sleep(220);
+
+    // Only scroll if the element is outside the comfortable visible viewport
+    const initialRect = el.getBoundingClientRect();
+    const inComfortZone = (
+      initialRect.top >= 48 &&
+      initialRect.bottom <= window.innerHeight - 48 &&
+      initialRect.left >= 0 &&
+      initialRect.right <= window.innerWidth
+    );
+    if (!inComfortZone) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+      let prevTop = initialRect.top;
+      let prevLeft = initialRect.left;
+      let stableChecks = 0;
+      const deadline = performance.now() + 750;
+      while (performance.now() < deadline && stableChecks < 2) {
+        await sleep(60);
+        const r = el.getBoundingClientRect();
+        if (Math.abs(r.top - prevTop) < 1 && Math.abs(r.left - prevLeft) < 1) {
+          stableChecks++;
+        } else {
+          stableChecks = 0;
+          prevTop = r.top;
+          prevLeft = r.left;
+        }
+      }
+    }
     return el;
+  }
+
+  function moveCursorToElement(el, label = '', duration = 520) {
+    ensureHostMounted();
+    if (label) setCursorLabel(label);
+    const initial = getCenter(el);
+    highlightRect(initial.rect);
+
+    if (!showCursor) {
+      cursorPos = { x: initial.x, y: initial.y };
+      return Promise.resolve(initial);
+    }
+
+    cursorEl.classList.add('visible');
+    if (animRaf) cancelAnimationFrame(animRaf);
+
+    const startX = cursorPos.x;
+    const startY = cursorPos.y;
+    const startTime = performance.now();
+    let lastTrailStep = 0;
+
+    return new Promise((resolve) => {
+      function tick(now) {
+        const live = getCenter(el);
+        const targetX = Math.max(4, Math.min(window.innerWidth - 8, live.x));
+        const targetY = Math.max(4, Math.min(window.innerHeight - 8, live.y));
+        highlightRect(live.rect);
+
+        const dx = targetX - startX;
+        const dy = targetY - startY;
+        const dist = Math.hypot(dx, dy);
+        const arc = Math.min(90, Math.max(18, dist * 0.22));
+        const nx = dist > 1 ? -dy / dist : 0;
+        const ny = dist > 1 ? dx / dist : 0;
+        const ctrlX = (startX + targetX) * 0.5 + nx * arc;
+        const ctrlY = (startY + targetY) * 0.5 + ny * arc;
+
+        const t = Math.min(1, (now - startTime) / duration);
+        const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const inv = 1 - e;
+        const cx = inv * inv * startX + 2 * inv * e * ctrlX + e * e * targetX;
+        const cy = inv * inv * startY + 2 * inv * e * ctrlY + e * e * targetY;
+
+        cursorEl.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
+        cursorPos = { x: cx, y: cy };
+
+        const stepIdx = Math.floor(t * 6);
+        if (stepIdx > lastTrailStep && t < 0.96) {
+          lastTrailStep = stepIdx;
+          spawnTrailDot(cx, cy);
+        }
+
+        if (t < 1) {
+          animRaf = requestAnimationFrame(tick);
+        } else {
+          animRaf = null;
+          const settled = getCenter(el);
+          const fx = Math.max(4, Math.min(window.innerWidth - 8, settled.x));
+          const fy = Math.max(4, Math.min(window.innerHeight - 8, settled.y));
+          cursorEl.style.transform = `translate3d(${fx}px, ${fy}px, 0)`;
+          cursorPos = { x: fx, y: fy };
+          highlightRect(settled.rect);
+          resolve({ rect: settled.rect, x: fx, y: fy });
+        }
+      }
+      animRaf = requestAnimationFrame(tick);
+    });
   }
 
   function getCenter(el) {
@@ -771,9 +865,7 @@
     switch (action) {
       case 'click': {
         const el = await resolveElement(actionObj.id);
-        const { rect, x, y } = getCenter(el);
-        highlightRect(rect);
-        await moveCursorTo(x, y, label || `Click [${actionObj.id}]`);
+        const { x, y } = await moveCursorToElement(el, label || `Click [${actionObj.id}]`);
         pulseCursorClick();
         spawnRipple(x, y);
         const mouseInit = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y };
@@ -790,9 +882,7 @@
 
       case 'type': {
         let el = await resolveElement(actionObj.id);
-        let { rect, x, y } = getCenter(el);
-        highlightRect(rect);
-        await moveCursorTo(x, y, label || `Type in [${actionObj.id}]`);
+        let { x, y } = await moveCursorToElement(el, label || `Type in [${actionObj.id}]`);
         pulseCursorClick();
         spawnRipple(x, y);
         el.click?.();
@@ -804,12 +894,9 @@
           const active = document.activeElement;
           if (active && isEditableElement(active)) {
             el = active;
-            const nc = getCenter(el);
-            rect = nc.rect;
-            x = nc.x;
-            y = nc.y;
-            highlightRect(rect);
-            await moveCursorTo(x, y, label || 'Typing in active input', 320);
+            const moved = await moveCursorToElement(el, label || 'Typing in active input', 320);
+            x = moved.x;
+            y = moved.y;
           } else {
             hideHighlightSoon(250);
             throw new Error(`Element [${actionObj.id}] is not editable; clicked it to reveal input — check updated page for the real input box.`);
@@ -860,9 +947,7 @@
 
       case 'select': {
         const el = await resolveElement(actionObj.id);
-        const { rect, x, y } = getCenter(el);
-        highlightRect(rect);
-        await moveCursorTo(x, y, label || `Select [${actionObj.id}]`);
+        await moveCursorToElement(el, label || `Select [${actionObj.id}]`);
         if (el.tagName.toLowerCase() === 'select') {
           const targetVal = String(actionObj.value ?? '').toLowerCase();
           const match = Array.from(el.options).find(
@@ -885,9 +970,7 @@
 
       case 'hover': {
         const el = await resolveElement(actionObj.id);
-        const { rect, x, y } = getCenter(el);
-        highlightRect(rect);
-        await moveCursorTo(x, y, label || `Hover [${actionObj.id}]`);
+        const { x, y } = await moveCursorToElement(el, label || `Hover [${actionObj.id}]`);
         const init = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y };
         el.dispatchEvent(new MouseEvent('mouseenter', init));
         el.dispatchEvent(new MouseEvent('mouseover', init));
