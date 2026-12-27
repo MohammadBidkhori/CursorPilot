@@ -226,20 +226,13 @@ export function buildSystemPrompt(lang = 'fa') {
     'You are CursorPilot, an ultra-efficient browser agent controlling an on-page AI mouse cursor.',
     'Legend: L=link B=button I(type)=input T=textarea S=select ph=placeholder v=value ✓=checked dis=disabled ->href',
     `Reply with EXACTLY ONE JSON object. Keep thought/question/summary concise in ${replyLang}.`,
-    'Format: {"thought":"...","action":...} OR batch up to 4 non-navigating steps: {"thought":"...","actions":[{...},{...}]}',
-    'Actions:',
-    'click:{action:"click",id}',
-    'type:{action:"type",id,text,submit?:bool,clear?:bool}',
-    'select:{action:"select",id,value}',
-    'hover:{action:"hover",id}',
-    'scroll:{action:"scroll",direction:"down"|"up"|"top"|"bottom",amount?:num}',
-    'press_key:{action:"press_key",key}',
-    'navigate:{action:"navigate",url}',
-    'extract:{action:"extract",selector?}',
-    'wait:{action:"wait",ms}',
-    'ask_user:{action:"ask_user",question}',
-    'done:{action:"done",summary}',
-    'Rules: Target by latest [id]. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed actions. Call done when finished.',
+    'Single: {"thought":"...","action":"click","id":1}',
+    'Batch (<=4 non-navigating steps): {"thought":"...","actions":[{"action":"type","id":1,"text":"hi"},{"action":"click","id":2}]}',
+    'Actions (name + fields):',
+    'click(id) | type(id,text,submit?:bool,clear?:bool) | select(id,value) | hover(id)',
+    'scroll(direction:"down"|"up"|"top"|"bottom",amount?:num) | press_key(key) | navigate(url)',
+    'extract(selector?) | wait(ms) | ask_user(question) | done(summary)',
+    'Rules: "action" is always a string name, never nested. Target by latest [id]. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed actions. Call done when finished.',
   ].join('\n');
 }
 
@@ -322,14 +315,47 @@ function validateSingleAction(obj, fallbackThought = '') {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
     throw new Error('Action entry must be a JSON object');
   }
-  const action = String(obj.action || '').trim().toLowerCase();
+
+  let normalized = obj;
+  // Unwrap nested action objects like {"thought":"...","action":{"action":"click","id":5}}
+  if (obj.action && typeof obj.action === 'object' && !Array.isArray(obj.action)) {
+    const inner = obj.action;
+    if (typeof inner.action === 'string' || typeof inner.type === 'string') {
+      normalized = {
+        ...obj,
+        ...inner,
+        action: inner.action || inner.type,
+        thought: inner.thought || obj.thought || fallbackThought || '',
+      };
+    } else {
+      const keys = Object.keys(inner);
+      if (keys.length === 1 && VALID_ACTIONS.has(keys[0].trim().toLowerCase())) {
+        const key = keys[0];
+        const payload = (inner[key] && typeof inner[key] === 'object' && !Array.isArray(inner[key]))
+          ? inner[key]
+          : {};
+        normalized = {
+          ...payload,
+          action: key,
+          thought: payload.thought || obj.thought || fallbackThought || '',
+        };
+      }
+    }
+  } else if (typeof normalized.action !== 'string' && typeof normalized.type === 'string') {
+    const candidateType = normalized.type.trim().toLowerCase();
+    if (VALID_ACTIONS.has(candidateType)) {
+      normalized = { ...normalized, action: candidateType };
+    }
+  }
+
+  const action = String(normalized.action || '').trim().toLowerCase();
   if (!VALID_ACTIONS.has(action)) {
-    throw new Error(`Unsupported action: "${obj.action}"`);
+    throw new Error(`Unsupported action: "${normalized.action}"`);
   }
   return {
-    ...obj,
+    ...normalized,
     action,
-    thought: obj.thought ?? fallbackThought ?? '',
+    thought: normalized.thought ?? fallbackThought ?? '',
   };
 }
 
@@ -380,11 +406,14 @@ export function parseAgentResponse(rawText) {
     throw new Error('Model response must be a JSON object');
   }
 
-  // Batched { thought, actions: [...] }
-  if (Array.isArray(parsed.actions)) {
-    if (parsed.actions.length === 0) throw new Error('Empty "actions" array from model');
+  // Batched { thought, actions: [...] } or mistaken { thought, action: [...] }
+  const batchArr = Array.isArray(parsed.actions)
+    ? parsed.actions
+    : (Array.isArray(parsed.action) ? parsed.action : null);
+  if (batchArr) {
+    if (batchArr.length === 0) throw new Error('Empty "actions" array from model');
     const topThought = typeof parsed.thought === 'string' ? parsed.thought : '';
-    const actions = parsed.actions
+    const actions = batchArr
       .slice(0, MAX_BATCH_ACTIONS)
       .map((item) => validateSingleAction(item, topThought));
     return { thought: topThought || actions[0].thought || '', actions };

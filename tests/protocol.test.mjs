@@ -138,6 +138,24 @@ test('parseAgentResponse handles batched actions, single actions, multi-JSON, an
   assert.equal(ask.action, 'ask_user');
   assert.equal(ask.question, 'کد ملی را وارد کنید');
 
+  // Nested action object regressions (caused Unsupported action: "[object Object]")
+  const nestedAction = parseAgentAction('{"thought":"Clicking submit","action":{"action":"click","id":5}}');
+  assert.equal(nestedAction.action, 'click');
+  assert.equal(nestedAction.id, 5);
+  assert.equal(nestedAction.thought, 'Clicking submit');
+
+  const nestedType = parseAgentAction('{"thought":"Go to sanjesh","action":{"type":"navigate","url":"https://sanjesh.org"}}');
+  assert.equal(nestedType.action, 'navigate');
+  assert.equal(nestedType.url, 'https://sanjesh.org');
+
+  const nestedKeyed = parseAgentAction('{"thought":"Open link","action":{"click":{"id":4}}}');
+  assert.equal(nestedKeyed.action, 'click');
+  assert.equal(nestedKeyed.id, 4);
+
+  const flatType = parseAgentAction('{"thought":"Scroll down","type":"scroll","direction":"down"}');
+  assert.equal(flatType.action, 'scroll');
+  assert.equal(flatType.direction, 'down');
+
   assert.throws(() => parseAgentAction('not json at all'));
   assert.throws(() => parseAgentAction('{"action":"rm_rf"}'));
 });
