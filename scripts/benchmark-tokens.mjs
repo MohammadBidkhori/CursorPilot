@@ -101,7 +101,7 @@ const scenarios = [
   ),
 ];
 
-console.log('| Page Type | Elements | Raw HTML | JSON DOM | CursorPilot v1.1 Compact | Step-2 Delta | Savings vs HTML | Delta Savings |');
+console.log('| Page Type | Elements | Raw HTML | JSON DOM | CursorPilot v1.3 Compact | Step-2 Delta | Savings vs HTML | Delta Savings |');
 console.log('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |');
 for (const s of scenarios) {
   console.log(

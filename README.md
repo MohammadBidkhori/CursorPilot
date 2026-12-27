@@ -24,13 +24,13 @@
 
 Most AI browser agents burn **thousands of tokens per click** by dumping raw HTML or sending heavy screenshots on every single turn.
 
-**CursorPilot v1.1** flips that around: it uses **symbolic DOM compression**, **delta diffing**, **multi-action batching**, **goal-relevance scoring**, and **prompt caching** to achieve up to **98.6% token reduction vs. raw HTML** and **up to 97.1% smaller follow-up turns** — while giving you a smooth, Claude-inspired **animated AI mouse cursor** right on your screen.
+**CursorPilot v1.3** flips that around: it uses **symbolic DOM compression**, **delta diffing**, **multi-action batching**, **goal-relevance scoring**, and **prompt caching** to achieve up to **98.6% token reduction vs. raw HTML** and **up to 97.1% smaller follow-up turns** — while giving you a smooth, Claude-inspired **animated AI mouse cursor** right on your screen.
 
 ### Token Efficiency Benchmark
 
 Measured directly with [`node scripts/benchmark-tokens.mjs`](scripts/benchmark-tokens.mjs):
 
-| Page Type | Elements | Raw HTML | JSON DOM | CursorPilot v1.1 Compact | Step-2 Delta | Savings vs HTML | Delta Savings |
+| Page Type | Elements | Raw HTML | JSON DOM | CursorPilot v1.3 Compact | Step-2 Delta | Savings vs HTML | Delta Savings |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Login / Auth Form | 8 | ~4,500 | ~267 | **~102** | **~24** | **97.7%** | **76.5%** |
 | E-Commerce Product Page | 45 | ~28,750 | ~1,255 | **~446** | **~24** | **98.4%** | **94.6%** |
@@ -61,7 +61,7 @@ Measured directly with [`node scripts/benchmark-tokens.mjs`](scripts/benchmark-t
 
 ## Comparison
 
-| Feature | CursorPilot v1.1 | Claude in Chrome | Vision-Only Agents |
+| Feature | CursorPilot v1.3 | Claude in Chrome | Vision-Only Agents |
 | :--- | :---: | :---: | :---: |
 | **Open Source & Free** | ✅ MIT | ❌ Paid Plan | ⚠️ Varies |
 | **Animated On-Page Cursor** | ✅ | ✅ | ❌ Often Hidden |
@@ -141,7 +141,7 @@ node bridge/cli.mjs reply "Done!"
 ```text
 CursorPilot/
 ├── extension/
-│   ├── manifest.json          # Chrome Manifest V3 (v1.1.0, min Chrome 116)
+│   ├── manifest.json          # Chrome Manifest V3 (v1.3.0, min Chrome 116)
 │   ├── background.js          # Service worker: Delta diff loop, batching, Bridge polling
 │   ├── content.js             # Shadow DOM cursor overlay, goal-scored DOM engine, SPA fallback
 │   ├── icons/                 # Generated RGBA PNG icons (16, 32, 48, 128)
