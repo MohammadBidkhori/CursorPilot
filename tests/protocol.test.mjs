@@ -93,6 +93,17 @@ test('buildAgentMessages includes compact userReplies and step history', () => {
   assert.match(msgs[0].content, /1:click #2 \[OK\]/);
   assert.match(msgs[0].content, /2:type #1 \[OK\]/);
   assert.match(msgs[0].content, /PAGE:/);
+  assert.doesNotMatch(msgs[0].content, /EXTRACTED_TEXT:/);
+
+  const withExtract = buildAgentMessages(
+    'Describe page',
+    [{ step: 1, action: 'extract', ok: true, note: 'Extracted 120 chars' }],
+    'U: (same)',
+    [],
+    'Latest feed post about AI browser agents and ultra-low-token DOM extraction.'
+  );
+  assert.match(withExtract[0].content, /EXTRACTED_TEXT:/);
+  assert.match(withExtract[0].content, /ultra-low-token DOM extraction\./);
 });
 
 test('parseAgentResponse handles batched actions, single actions, multi-JSON, and ask_user', () => {

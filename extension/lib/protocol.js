@@ -19,7 +19,7 @@ const TAG_SYMBOL = {
   select: 'S',
 };
 
-const MAX_TEXT_EXCERPT_COMPACT = 600;
+const MAX_TEXT_EXCERPT_COMPACT = 900;
 const MAX_BATCH_ACTIONS = 4;
 
 export function estimateTokens(text) {
@@ -232,11 +232,11 @@ export function buildSystemPrompt(lang = 'fa') {
     'click(id) | type(id,text,submit?:bool,clear?:bool) | select(id,value) | hover(id)',
     'scroll(direction:"down"|"up"|"top"|"bottom",amount?:num) | press_key(key) | navigate(url)',
     'extract(selector?) | wait(ms) | ask_user(question) | done(summary)',
-    'Rules: "action" is always a string name, never nested. Target by latest [id]. On RESTRICTED_PAGE, call navigate first. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed actions. Call done when finished.',
+    'Rules: "action" is always a string name, never nested. Target by latest [id]. On RESTRICTED_PAGE, call navigate first. Answer from TXT when enough; call extract at most once then done. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed or already-done actions. Call done when finished.',
   ].join('\n');
 }
 
-export function buildAgentMessages(goal, stepHistory = [], latestSnapshotText = '', userReplies = []) {
+export function buildAgentMessages(goal, stepHistory = [], latestSnapshotText = '', userReplies = [], extractedText = '') {
   const lines = [`GOAL: ${goal}`];
 
   if (Array.isArray(userReplies) && userReplies.length > 0) {
@@ -252,9 +252,14 @@ export function buildAgentMessages(goal, stepHistory = [], latestSnapshotText = 
     for (const item of stepHistory.slice(-10)) {
       const target = item.id !== undefined ? `#${item.id}` : (item.detail || '');
       const status = item.ok === false ? 'ERR' : 'OK';
-      const note = item.note ? ` -> ${cleanInline(item.note, 64)}` : '';
+      const note = item.note ? ` -> ${cleanInline(item.note, 80)}` : '';
       lines.push(`- ${item.step}:${item.action} ${target} [${status}]${note}`);
     }
+  }
+
+  if (extractedText) {
+    lines.push('EXTRACTED_TEXT:');
+    lines.push(cleanInline(extractedText, 2500));
   }
 
   lines.push('PAGE:');

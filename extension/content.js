@@ -22,7 +22,7 @@
   ].join(',');
 
   const MAX_ELEMENTS = 90;
-  const MAX_TEXT_EXCERPT = 600;
+  const MAX_TEXT_EXCERPT = 900;
 
   let elementMap = new Map();
   let elementMetaMap = new Map();

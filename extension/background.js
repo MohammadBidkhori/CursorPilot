@@ -19,6 +19,7 @@ let bridgePollInFlight = false;
 
 const runState = {
   running: false,
+  inApiLoop: false,
   aborted: false,
   tabId: null,
   stepHistory: [],
@@ -240,6 +241,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
   }
 
   runState.running = true;
+  runState.inApiLoop = true;
   runState.aborted = false;
   runState.tabId = tabId;
   if (!continueSession) {
@@ -252,6 +254,9 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
   const systemPrompt = buildSystemPrompt(settings.language);
   let lastSnapshot = null;
   let totalSavedTokens = 0;
+  let pendingExtractedText = '';
+  let lastActionSig = '';
+  let repeatCount = 0;
 
   try {
     for (let step = 1; step <= maxSteps; step++) {
@@ -288,8 +293,10 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
         goal,
         runState.stepHistory,
         pageContextText,
-        sessionState.userReplies
+        sessionState.userReplies,
+        pendingExtractedText
       );
+      pendingExtractedText = '';
       const { text, usage } = await callLLM({
         settings,
         systemPrompt,
@@ -342,18 +349,48 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
           return;
         }
 
+        const sig = JSON.stringify([
+          actionObj.action,
+          actionObj.id ?? '',
+          actionObj.selector ?? '',
+          actionObj.url ?? '',
+          actionObj.direction ?? '',
+        ]);
+        if (sig === lastActionSig) {
+          repeatCount++;
+        } else {
+          lastActionSig = sig;
+          repeatCount = 1;
+        }
+
+        if (repeatCount >= 3) {
+          emitEvent({
+            kind: 'done',
+            summary: settings.language === 'fa'
+              ? `برای جلوگیری از تکرار بی‌نهایت اکشن "${actionObj.action}" متوقف شد.`
+              : `Stopped automatically to prevent repeating "${actionObj.action}".`,
+          });
+          return;
+        }
+
         emitEvent({ kind: 'action', step: displayStep, action: actionObj, status: 'running' });
         await setTabAgentState(tabId, true, actionObj.thought || thought || actionObj.action);
 
         try {
           const result = await executeTabActionOrNavigate(tabId, actionObj);
+          if (actionObj.action === 'extract' && result.text) {
+            pendingExtractedText = result.text;
+          }
+          const note = repeatCount >= 2
+            ? `${result.note || 'OK'} (Already executed; DO NOT repeat — call done or choose another action)`
+            : (result.note || '');
           runState.stepHistory.push({
             step: displayStep,
             action: actionObj.action,
             id: actionObj.id,
             detail: actionObj.url || actionObj.direction || actionObj.key || '',
             ok: true,
-            note: result.note || result.text || '',
+            note,
           });
           emitEvent({ kind: 'result', step: displayStep, action: actionObj, ok: true, result });
 
@@ -390,6 +427,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
     emitEvent({ kind: 'error', message: err.message || t(settings.language, 'unknownError') });
   } finally {
     await setTabAgentState(tabId, false);
+    runState.inApiLoop = false;
     runState.running = false;
     runState.aborted = false;
     emitEvent({ kind: 'status', running: false });
@@ -653,10 +691,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'STOP_AGENT') {
     runState.aborted = true;
     const prevTab = runState.tabId;
-    runState.running = false;
     if (prevTab) setTabAgentState(prevTab, false);
-    emitEvent({ kind: 'done', summary: t(currentSettings.language, 'stoppedByUser'), stopped: true });
-    emitEvent({ kind: 'status', running: false });
+    if (!runState.inApiLoop) {
+      runState.running = false;
+      emitEvent({ kind: 'done', summary: t(currentSettings.language, 'stoppedByUser'), stopped: true });
+      emitEvent({ kind: 'status', running: false });
+    }
     sendResponse({ ok: true });
     return false;
   }
