@@ -138,14 +138,21 @@ function elementStateSig(el) {
   return `${formatElementLine(el)}`;
 }
 
-export function computeSnapshotDiff(prevSnapshot, currSnapshot) {
+export function computeSnapshotDiff(prevSnapshot, currSnapshot, options = {}) {
   const fullText = formatCompactSnapshot(currSnapshot);
-  if (!prevSnapshot || !currSnapshot) {
+  if (options.forceFull === true || !prevSnapshot || !currSnapshot) {
     return { isDelta: false, text: fullText, savedTokens: 0 };
   }
 
   // URL changed -> always send fresh compact snapshot
   if ((prevSnapshot.url || '') !== (currSnapshot.url || '')) {
+    return { isDelta: false, text: fullText, savedTokens: 0 };
+  }
+
+  // Significant scroll -> always send fresh viewport elements & visible text
+  const prevY = Number(prevSnapshot.scroll?.y || 0);
+  const currY = Number(currSnapshot.scroll?.y || 0);
+  if (Math.abs(currY - prevY) >= 120) {
     return { isDelta: false, text: fullText, savedTokens: 0 };
   }
 
@@ -334,14 +341,15 @@ function validateSingleAction(obj, fallbackThought = '') {
   }
 
   let normalized = obj;
+
   // Unwrap nested action objects like {"thought":"...","action":{"action":"click","id":5}}
   if (obj.action && typeof obj.action === 'object' && !Array.isArray(obj.action)) {
     const inner = obj.action;
-    if (typeof inner.action === 'string' || typeof inner.type === 'string') {
+    if (typeof inner.action === 'string' || typeof inner.type === 'string' || typeof inner.name === 'string') {
       normalized = {
         ...obj,
         ...inner,
-        action: inner.action || inner.type,
+        action: inner.action || inner.type || inner.name,
         thought: inner.thought || obj.thought || fallbackThought || '',
       };
     } else {
@@ -358,6 +366,22 @@ function validateSingleAction(obj, fallbackThought = '') {
         };
       }
     }
+  }
+
+  // Support function-call style { tool/name/command, args/params/arguments }
+  const aliasAction = normalized.action ?? normalized.tool ?? normalized.name ?? normalized.command;
+  if (typeof aliasAction === 'string' && VALID_ACTIONS.has(aliasAction.trim().toLowerCase())) {
+    const argObj = normalized.args || normalized.params || normalized.arguments;
+    if (argObj && typeof argObj === 'object' && !Array.isArray(argObj)) {
+      normalized = {
+        ...normalized,
+        ...argObj,
+        action: aliasAction.trim().toLowerCase(),
+        thought: normalized.thought || fallbackThought || '',
+      };
+    } else {
+      normalized = { ...normalized, action: aliasAction.trim().toLowerCase() };
+    }
   } else if (typeof normalized.action !== 'string' && typeof normalized.type === 'string') {
     const candidateType = normalized.type.trim().toLowerCase();
     if (VALID_ACTIONS.has(candidateType)) {
@@ -365,9 +389,29 @@ function validateSingleAction(obj, fallbackThought = '') {
     }
   }
 
+  // Support top-level shorthand like {"scroll":{"direction":"down"}} or {"click":{"id":42}}
+  if (typeof normalized.action !== 'string') {
+    const actionKeys = Object.keys(normalized).filter((k) => VALID_ACTIONS.has(k.trim().toLowerCase()));
+    if (actionKeys.length === 1) {
+      const key = actionKeys[0];
+      const payload = (normalized[key] && typeof normalized[key] === 'object' && !Array.isArray(normalized[key]))
+        ? normalized[key]
+        : {};
+      normalized = {
+        ...payload,
+        action: key.trim().toLowerCase(),
+        thought: payload.thought || normalized.thought || fallbackThought || '',
+      };
+    } else if (typeof normalized.summary === 'string' && normalized.summary.trim()) {
+      normalized = { ...normalized, action: 'done' };
+    } else if (typeof normalized.question === 'string' && normalized.question.trim()) {
+      normalized = { ...normalized, action: 'ask_user' };
+    }
+  }
+
   const action = String(normalized.action || '').trim().toLowerCase();
   if (!VALID_ACTIONS.has(action)) {
-    throw new Error(`Unsupported action: "${normalized.action}"`);
+    throw new Error(`Unsupported action: "${normalized.action}" (keys: ${Object.keys(normalized).join(',')})`);
   }
   return {
     ...normalized,

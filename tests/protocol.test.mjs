@@ -214,4 +214,36 @@ test('computeSnapshotDiff tracks identical Like buttons by stable ID and aria-pr
   assert.equal(delta.isDelta, true);
   assert.match(delta.text, /CHANGED\(1\):/);
   assert.match(delta.text, /\[37\] B "Like" ✓/);
+
+  // Significant scroll must force a full snapshot with fresh viewport text
+  const scrolled = {
+    ...curr,
+    scroll: { x: 0, y: 650, maxY: 2000 },
+    textExcerpt: 'English post about building AI agents in Chrome.',
+  };
+  const afterScroll = computeSnapshotDiff(curr, scrolled);
+  assert.equal(afterScroll.isDelta, false);
+  assert.match(afterScroll.text, /TXT: English post about building AI agents in Chrome\./);
+
+  // forceFull option must override delta
+  const forced = computeSnapshotDiff(prev, curr, { forceFull: true });
+  assert.equal(forced.isDelta, false);
+});
+
+test('parseAgentResponse recovers tool/args, inferred done/ask_user, and shorthand actions', () => {
+  const toolCall = parseAgentResponse('{"thought":"Open post","tool":"click","args":{"id":9}}');
+  assert.equal(toolCall.actions[0].action, 'click');
+  assert.equal(toolCall.actions[0].id, 9);
+
+  const inferredDone = parseAgentResponse('{"thought":"All done","summary":"Left 2 comments"}');
+  assert.equal(inferredDone.actions[0].action, 'done');
+  assert.equal(inferredDone.actions[0].summary, 'Left 2 comments');
+
+  const inferredAsk = parseAgentResponse('{"thought":"Need info","question":"What should I write?"}');
+  assert.equal(inferredAsk.actions[0].action, 'ask_user');
+  assert.equal(inferredAsk.actions[0].question, 'What should I write?');
+
+  const shorthand = parseAgentResponse('{"scroll":{"direction":"down"}}');
+  assert.equal(shorthand.actions[0].action, 'scroll');
+  assert.equal(shorthand.actions[0].direction, 'down');
 });

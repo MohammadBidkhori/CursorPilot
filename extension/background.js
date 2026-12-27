@@ -304,7 +304,9 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
   let lastActionSig = '';
   let repeatCount = 0;
   let forceNextVision = false;
+  let forceFullSnapshot = false;
   let prevStepFailed = false;
+  let consecutiveParseErrors = 0;
 
   try {
     for (let step = 1; step <= maxSteps; step++) {
@@ -319,7 +321,10 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
         lastSnapshot = null;
       } else {
         await setTabAgentState(tabId, true, 'CursorPilot...');
-        const diff = computeSnapshotDiff(lastSnapshot, snapData.snapshot);
+        const diff = computeSnapshotDiff(lastSnapshot, snapData.snapshot, {
+          forceFull: forceFullSnapshot,
+        });
+        forceFullSnapshot = false;
         lastSnapshot = snapData.snapshot;
         totalSavedTokens += diff.savedTokens || 0;
         pageContextText = diff.text;
@@ -366,7 +371,25 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
         return;
       }
 
-      const { thought, actions } = parseAgentResponse(text);
+      let parsedRes;
+      try {
+        parsedRes = parseAgentResponse(text);
+        consecutiveParseErrors = 0;
+      } catch (parseErr) {
+        consecutiveParseErrors++;
+        if (consecutiveParseErrors >= 2) {
+          throw parseErr;
+        }
+        runState.stepHistory.push({
+          step,
+          action: 'parse_error',
+          ok: false,
+          note: 'Response format error — reply with ONE JSON object containing a valid string "action" field',
+        });
+        forceFullSnapshot = true;
+        continue;
+      }
+      const { thought, actions } = parsedRes;
       if (thought) {
         emitEvent({ kind: 'thought', step, text: thought });
       }
@@ -391,6 +414,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
 
         if (actionObj.action === 'see_screen') {
           forceNextVision = true;
+          forceFullSnapshot = true;
           emitEvent({ kind: 'action', step: displayStep, action: actionObj, status: 'running' });
           emitEvent({ kind: 'result', step: displayStep, action: actionObj, ok: true, result: { note: 'Captured SoM screenshot' } });
           runState.stepHistory.push({ step: displayStep, action: 'see_screen', ok: true, note: 'Visual view attached' });

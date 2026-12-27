@@ -543,6 +543,35 @@
   function extractReadableExcerpt() {
     const mainRoot = document.querySelector('main, article, [role="main"]') || document.body;
     if (!mainRoot) return '';
+
+    const skipTags = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'SVG', 'TEMPLATE']);
+    const vh = window.innerHeight;
+    const parts = [];
+    let len = 0;
+
+    try {
+      const walker = document.createTreeWalker(mainRoot, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode()) && len < MAX_TEXT_EXCERPT) {
+        const txt = node.nodeValue ? node.nodeValue.replace(/\s+/g, ' ').trim() : '';
+        if (txt.length < 2) continue;
+        const parent = node.parentElement;
+        if (!parent || parent === host || host.contains(parent)) continue;
+        if (skipTags.has(parent.tagName)) continue;
+        const rect = parent.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0 || rect.bottom < 0 || rect.top > vh) continue;
+        const cs = window.getComputedStyle(parent);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+        parts.push(txt);
+        len += txt.length + 1;
+      }
+    } catch (_) {
+      // Fall back to clone-based excerpt below
+    }
+
+    const viewportText = cleanText(parts.join(' '), MAX_TEXT_EXCERPT);
+    if (viewportText.length >= 40) return viewportText;
+
     const clone = mainRoot.cloneNode(true);
     if (clone && typeof clone.querySelectorAll === 'function') {
       clone.querySelectorAll('script, style, noscript, svg, template').forEach((n) => n.remove());
