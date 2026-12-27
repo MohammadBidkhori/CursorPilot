@@ -189,8 +189,8 @@ async function captureSoMScreenshot(tabId) {
   let raw = null;
   try {
     await chrome.tabs.sendMessage(tabId, { type: 'SET_SOM_OVERLAY', show: true }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 70));
-    raw = await chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 60 });
+    await new Promise((r) => setTimeout(r, 35));
+    raw = await chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 55 });
   } catch (_) {
     return null;
   } finally {
@@ -200,7 +200,7 @@ async function captureSoMScreenshot(tabId) {
     }).catch(() => {});
   }
   if (!raw) return null;
-  return downscaleDataUrl(raw, 960, 0.48);
+  return downscaleDataUrl(raw, 768, 0.42);
 }
 
 async function waitForTabComplete(tabId, timeoutMs = 15000) {
@@ -210,10 +210,10 @@ async function waitForTabComplete(tabId, timeoutMs = 15000) {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab) return;
     if (tab.status === 'complete') {
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, 160));
       return;
     }
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 120));
   }
 }
 
@@ -298,6 +298,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
   const systemPrompt = buildSystemPrompt(settings.language);
   const visionPref = normalizeVisionMode(settings.visionMode);
   let lastSnapshot = null;
+  let lastVisionUrl = '';
   let totalSavedTokens = 0;
   let pendingExtractedText = '';
   let lastActionSig = '';
@@ -314,7 +315,6 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
 
       const snapData = await getTabSnapshot(tabId, goal, { allowRestricted: true });
       let pageContextText = snapData.compactSnapshot;
-      let isFullSnap = true;
       if (snapData.restricted) {
         lastSnapshot = null;
       } else {
@@ -323,19 +323,20 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
         lastSnapshot = snapData.snapshot;
         totalSavedTokens += diff.savedTokens || 0;
         pageContextText = diff.text;
-        isFullSnap = !diff.isDelta;
       }
 
+      const currUrl = snapData.snapshot?.url || '';
       const needVision = !snapData.restricted && (
         visionPref === 'always' ||
         forceNextVision ||
-        (visionPref === 'smart' && (step === 1 || isFullSnap || prevStepFailed))
+        (visionPref === 'smart' && (currUrl !== lastVisionUrl || prevStepFailed))
       );
       forceNextVision = false;
 
       let screenshotDataUrl = null;
       if (needVision) {
         screenshotDataUrl = await captureSoMScreenshot(tabId);
+        if (screenshotDataUrl) lastVisionUrl = currUrl;
       }
 
       const messages = buildAgentMessages(
@@ -457,6 +458,20 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
             lastSnapshot = null;
             break;
           }
+
+          // Detect navigation triggered by click / submit / Enter
+          if (
+            actionObj.action === 'click' ||
+            (actionObj.action === 'type' && actionObj.submit) ||
+            (actionObj.action === 'press_key' && String(actionObj.key || '').toLowerCase() === 'enter')
+          ) {
+            const tabNow = await chrome.tabs.get(tabId).catch(() => null);
+            if (tabNow?.status === 'loading') {
+              await waitForTabComplete(tabId, 10000);
+              lastSnapshot = null;
+              break;
+            }
+          }
         } catch (err) {
           prevStepFailed = true;
           runState.stepHistory.push({
@@ -471,11 +486,11 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
         }
 
         if (i < actions.length - 1) {
-          await new Promise((r) => setTimeout(r, 180));
+          await new Promise((r) => setTimeout(r, 70));
         }
       }
 
-      await new Promise((r) => setTimeout(r, 260));
+      await new Promise((r) => setTimeout(r, 90));
     }
 
     emitEvent({

@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS = {
   showCursor: true,
   showElementIds: false,
   visionMode: 'smart', // 'smart' | 'off' | 'always'
-  maxSteps: 15,
+  maxSteps: 10,
 };
 
 export function normalizeVisionMode(val) {
@@ -239,7 +239,7 @@ export function buildSystemPrompt(lang = 'fa') {
     'click(id) | type(id,text,submit?:bool,clear?:bool) | select(id,value) | hover(id)',
     'scroll(direction:"down"|"up"|"top"|"bottom",amount?:num) | press_key(key) | navigate(url)',
     'extract(selector?) | see_screen() | wait(ms) | ask_user(question) | done(summary)',
-    'Rules: "action" is always a string name, never nested. Target by latest [id]. On RESTRICTED_PAGE, call navigate first. If a search bar opens a modal/overlay, click it first or verify the real input [id]; use see_screen if layout/popups are unclear. Answer from TXT when enough; call extract at most once then done. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed or already-done actions. Call done when finished.',
+    'Rules: "action" is always a string name, never nested. Target by latest [id]. On RESTRICTED_PAGE, call navigate first. If a search bar opens a modal/overlay, click it first or verify the real input [id]; use see_screen if layout/popups are unclear. Answer from TXT when enough; call extract at most once then done. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed or already-done actions. STOP IMMEDIATELY with done as soon as the user\'s exact request is satisfied (e.g. search results loaded, page opened, form filled). Do NOT click extra results or take unrequested follow-up steps.',
   ].join('\n');
 }
 
@@ -271,6 +271,9 @@ export function buildAgentMessages(goal, stepHistory = [], latestSnapshotText = 
 
   lines.push('PAGE:');
   lines.push(latestSnapshotText);
+  if (stepHistory.length > 0) {
+    lines.push('If GOAL is already achieved on current PAGE/HIST, return {"action":"done","summary":"..."} immediately.');
+  }
   return [{ role: 'user', content: lines.join('\n') }];
 }
 

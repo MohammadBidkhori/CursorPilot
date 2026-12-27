@@ -782,7 +782,7 @@
     return el;
   }
 
-  function moveCursorToElement(el, label = '', duration = 520) {
+  function moveCursorToElement(el, label = '', duration = null) {
     ensureHostMounted();
     if (label) setCursorLabel(label);
     const initial = getCenter(el);
@@ -798,6 +798,8 @@
 
     const startX = cursorPos.x;
     const startY = cursorPos.y;
+    const initDist = Math.hypot(initial.x - startX, initial.y - startY);
+    const animDuration = duration ?? Math.max(180, Math.min(340, Math.round(initDist * 0.45)));
     const startTime = performance.now();
     let lastTrailStep = 0;
 
@@ -811,13 +813,13 @@
         const dx = targetX - startX;
         const dy = targetY - startY;
         const dist = Math.hypot(dx, dy);
-        const arc = Math.min(90, Math.max(18, dist * 0.22));
+        const arc = Math.min(72, Math.max(14, dist * 0.18));
         const nx = dist > 1 ? -dy / dist : 0;
         const ny = dist > 1 ? dx / dist : 0;
         const ctrlX = (startX + targetX) * 0.5 + nx * arc;
         const ctrlY = (startY + targetY) * 0.5 + ny * arc;
 
-        const t = Math.min(1, (now - startTime) / duration);
+        const t = Math.min(1, (now - startTime) / animDuration);
         const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
         const inv = 1 - e;
         const cx = inv * inv * startX + 2 * inv * e * ctrlX + e * e * targetX;
@@ -875,8 +877,8 @@
         el.dispatchEvent(new PointerEvent('pointerup', mouseInit));
         el.dispatchEvent(new MouseEvent('mouseup', mouseInit));
         el.click?.();
-        hideHighlightSoon();
-        await sleep(320);
+        hideHighlightSoon(420);
+        await sleep(110);
         return { ok: true, note: `Clicked [${actionObj.id}]` };
       }
 
@@ -887,18 +889,18 @@
         spawnRipple(x, y);
         el.click?.();
         el.focus?.();
-        await sleep(160);
 
         // Handle SPA search triggers (e.g. Digikala) that open a modal and focus a real <input>
         if (!isEditableElement(el)) {
+          await sleep(130);
           const active = document.activeElement;
           if (active && isEditableElement(active)) {
             el = active;
-            const moved = await moveCursorToElement(el, label || 'Typing in active input', 320);
+            const moved = await moveCursorToElement(el, label || 'Typing in active input', 220);
             x = moved.x;
             y = moved.y;
           } else {
-            hideHighlightSoon(250);
+            hideHighlightSoon(200);
             throw new Error(`Element [${actionObj.id}] is not editable; clicked it to reveal input — check updated page for the real input box.`);
           }
         }
@@ -911,15 +913,15 @@
           setNativeValue(el, '');
         }
 
-        // Fast visible typing animation (~220–450ms total)
-        const steps = Math.max(1, Math.min(8, textToType.length));
+        // Crisp visible typing animation (~110ms total)
+        const steps = Math.max(1, Math.min(5, textToType.length));
         const chunkSize = Math.ceil(textToType.length / steps);
         let current = baseText;
         for (let i = 0; i < textToType.length; i += chunkSize) {
           const chunk = textToType.slice(i, i + chunkSize);
           current += chunk;
           setNativeValue(el, current, chunk);
-          if (steps > 1) await sleep(42);
+          if (steps > 1) await sleep(22);
         }
         if (textToType.length === 0) {
           setNativeValue(el, baseText, '');
@@ -928,7 +930,7 @@
 
         const actualVal = el.isContentEditable ? (el.textContent || '') : (el.value || '');
         if (actionObj.submit) {
-          await sleep(220);
+          await sleep(90);
           dispatchKey(el, 'Enter');
           if (el.form && typeof el.form.requestSubmit === 'function') {
             try { el.form.requestSubmit(); } catch (_) { /* ignore */ }
@@ -937,8 +939,8 @@
             sub?.click?.();
           }
         }
-        hideHighlightSoon();
-        await sleep(280);
+        hideHighlightSoon(420);
+        await sleep(110);
         return {
           ok: true,
           note: `Typed "${cleanText(actualVal || textToType, 30)}" into [${actionObj.id}]${actionObj.submit ? ' + Enter' : ''}`,
@@ -992,7 +994,7 @@
         } else {
           window.scrollBy({ top: Math.abs(amount), behavior: 'smooth' });
         }
-        await sleep(420);
+        await sleep(240);
         return { ok: true, note: `Scrolled ${direction}` };
       }
 
@@ -1001,7 +1003,7 @@
         const target = document.activeElement || document.body;
         setCursorLabel(label || `Key: ${key}`);
         dispatchKey(target, key);
-        await sleep(220);
+        await sleep(110);
         return { ok: true, note: `Pressed ${key}` };
       }
 
