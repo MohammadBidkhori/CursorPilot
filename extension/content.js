@@ -26,7 +26,18 @@
 
   let elementMap = new Map();
   let elementMetaMap = new Map();
+  const nodeToId = new WeakMap();
+  let globalNextId = 1;
   let lastSnapshot = null;
+
+  function getStableElementId(el) {
+    let id = nodeToId.get(el);
+    if (!id) {
+      id = globalNextId++;
+      nodeToId.set(el, id);
+    }
+    return id;
+  }
   let badgesVisible = false;
   let agentActive = false;
   let showCursor = true;
@@ -578,17 +589,17 @@
       scored.push({ el, rect, inViewport, distance, relevance });
     }
 
-    // Prioritize goal-relevant elements, then visible viewport elements, then nearest elements
+    // Prioritize goal-relevant elements, then visible viewport elements, then visual top-to-bottom order
     scored.sort((a, b) => {
       if (a.relevance !== b.relevance) return b.relevance - a.relevance;
       if (a.inViewport !== b.inViewport) return a.inViewport ? -1 : 1;
       if (a.distance !== b.distance) return a.distance - b.distance;
-      return a.rect.top - b.rect.top;
+      if (Math.abs(a.rect.top - b.rect.top) > 4) return a.rect.top - b.rect.top;
+      return a.rect.left - b.rect.left;
     });
 
     const seenHref = new Set();
     const elements = [];
-    let nextId = 1;
     for (const item of scored) {
       if (elements.length >= MAX_ELEMENTS) break;
       const { el, rect } = item;
@@ -616,8 +627,14 @@
         }
       }
 
+      const stableId = getStableElementId(el);
+      const ariaPressed = el.getAttribute('aria-pressed') === 'true';
+      const ariaChecked = el.getAttribute('aria-checked') === 'true';
+      const ariaSelected = el.getAttribute('aria-selected') === 'true';
+      const ariaExpanded = el.getAttribute('aria-expanded') === 'true';
+
       const entry = {
-        id: nextId,
+        id: stableId,
         tag,
         x: Math.round(rect.left + rect.width / 2),
         y: Math.round(rect.top + rect.height / 2),
@@ -630,6 +647,8 @@
       if (name) entry.name = name;
       if (value) entry.value = value;
       if (el.checked) entry.checked = true;
+      if (ariaPressed || ariaChecked || ariaSelected) entry.pressed = true;
+      if (ariaExpanded) entry.expanded = true;
       if (el.disabled || el.getAttribute('aria-disabled') === 'true') entry.disabled = true;
       if (href) entry.href = href;
       if (tag === 'select' && el.options) {
@@ -638,10 +657,9 @@
           .map((opt) => cleanText(opt.text || opt.value, 20));
       }
 
-      elementMap.set(nextId, el);
-      elementMetaMap.set(nextId, { tag, name, text, placeholder, href });
+      elementMap.set(stableId, el);
+      elementMetaMap.set(stableId, { tag, name, text, placeholder, href });
       elements.push(entry);
-      nextId++;
     }
 
     const headings = Array.from(document.querySelectorAll('h1, h2, h3'))
@@ -879,7 +897,13 @@
         el.click?.();
         hideHighlightSoon(420);
         await sleep(110);
-        return { ok: true, note: `Clicked [${actionObj.id}]` };
+        const postLabel = getAccessibleLabel(el);
+        const isActive = el.checked === true ||
+          el.getAttribute('aria-pressed') === 'true' ||
+          el.getAttribute('aria-checked') === 'true';
+        const stateTag = isActive ? ' (✓)' : '';
+        const lblTag = postLabel ? ` "${cleanText(postLabel, 28)}"` : '';
+        return { ok: true, note: `Clicked [${actionObj.id}]${lblTag}${stateTag}` };
       }
 
       case 'type': {

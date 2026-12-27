@@ -58,7 +58,8 @@ function formatElementLine(el) {
   if (el.placeholder) parts.push(`ph="${cleanInline(el.placeholder, 32)}"`);
   if (el.name && !el.placeholder && !el.text) parts.push(`n=${cleanInline(el.name, 20)}`);
   if (el.value !== undefined && el.value !== '') parts.push(`v="${cleanInline(el.value, 28)}"`);
-  if (el.checked === true) parts.push('✓');
+  if (el.checked === true || el.pressed === true) parts.push('✓');
+  if (el.expanded === true) parts.push('open');
   if (el.disabled === true) parts.push('dis');
   if (el.href) parts.push(`->${cleanInline(el.href, 40)}`);
   if (Array.isArray(el.options) && el.options.length > 0) {
@@ -155,27 +156,27 @@ export function computeSnapshotDiff(prevSnapshot, currSnapshot) {
     return { isDelta: false, text: fullText, savedTokens: 0 };
   }
 
-  const prevByFp = new Map();
+  const prevById = new Map();
   for (const el of prevEls) {
-    prevByFp.set(elementFingerprint(el), el);
+    prevById.set(el.id, el);
   }
 
-  const currFps = new Set();
+  const currIds = new Set();
   const added = [];
   const changed = [];
 
   for (const el of currEls) {
-    const fp = elementFingerprint(el);
-    currFps.add(fp);
-    const old = prevByFp.get(fp);
+    currIds.add(el.id);
+    const old = prevById.get(el.id);
     if (!old) {
       added.push(formatElementLine(el));
     } else if (
       elementStateSig(old) !== elementStateSig(el) ||
       old.value !== el.value ||
       old.checked !== el.checked ||
-      old.disabled !== el.disabled ||
-      old.id !== el.id
+      old.pressed !== el.pressed ||
+      old.expanded !== el.expanded ||
+      old.disabled !== el.disabled
     ) {
       changed.push(formatElementLine(el));
     }
@@ -183,7 +184,7 @@ export function computeSnapshotDiff(prevSnapshot, currSnapshot) {
 
   const removedIds = [];
   for (const old of prevEls) {
-    if (!currFps.has(elementFingerprint(old))) {
+    if (!currIds.has(old.id)) {
       removedIds.push(`[${old.id}]`);
     }
   }
@@ -239,7 +240,7 @@ export function buildSystemPrompt(lang = 'fa') {
     'click(id) | type(id,text,submit?:bool,clear?:bool) | select(id,value) | hover(id)',
     'scroll(direction:"down"|"up"|"top"|"bottom",amount?:num) | press_key(key) | navigate(url)',
     'extract(selector?) | see_screen() | wait(ms) | ask_user(question) | done(summary)',
-    'Rules: "action" is always a string name, never nested. Target by latest [id]. On RESTRICTED_PAGE, call navigate first. If a search bar opens a modal/overlay, click it first or verify the real input [id]; use see_screen if layout/popups are unclear. Answer from TXT when enough; call extract at most once then done. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed or already-done actions. STOP IMMEDIATELY with done as soon as the user\'s exact request is satisfied (e.g. search results loaded, page opened, form filled). Do NOT click extra results or take unrequested follow-up steps.',
+    'Rules: "action" is always a string name, never nested. IDs stay stable on the same page; ✓ means already checked/liked/active—never re-click a ✓ button to count it again. On RESTRICTED_PAGE, call navigate first. If a search bar opens a modal/overlay, click it first or verify the real input [id]; use see_screen if layout/popups are unclear. Answer from TXT when enough; call extract at most once then done. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed or already-done actions. STOP IMMEDIATELY with done as soon as the user\'s exact request is satisfied (e.g. search results loaded, page opened, form filled). Do NOT click extra results or take unrequested follow-up steps.',
   ].join('\n');
 }
 

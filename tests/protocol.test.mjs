@@ -185,3 +185,33 @@ test('normalizeVisionMode defaults to smart and migrates legacy booleans', () =>
   assert.equal(normalizeVisionMode(false), 'off');
   assert.equal(normalizeVisionMode(undefined), 'smart');
 });
+
+test('computeSnapshotDiff tracks identical Like buttons by stable ID and aria-pressed state', () => {
+  const prev = {
+    url: 'https://www.linkedin.com/feed/',
+    scroll: { x: 0, y: 0, maxY: 2000 },
+    elements: [
+      { id: 37, tag: 'button', text: 'Like' },
+      { id: 57, tag: 'button', text: 'Like' },
+      { id: 73, tag: 'button', text: 'Like' },
+    ],
+  };
+
+  const curr = {
+    ...prev,
+    elements: [
+      { id: 37, tag: 'button', text: 'Like', pressed: true },
+      { id: 57, tag: 'button', text: 'Like' },
+      { id: 73, tag: 'button', text: 'Like' },
+    ],
+  };
+
+  const compact = formatCompactSnapshot(curr);
+  assert.match(compact, /\[37\] B "Like" ✓/);
+  assert.doesNotMatch(compact, /\[57\] B "Like" ✓/);
+
+  const delta = computeSnapshotDiff(prev, curr);
+  assert.equal(delta.isDelta, true);
+  assert.match(delta.text, /CHANGED\(1\):/);
+  assert.match(delta.text, /\[37\] B "Like" ✓/);
+});
