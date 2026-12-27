@@ -22,6 +22,7 @@ const runState = {
   running: false,
   inApiLoop: false,
   aborted: false,
+  abortController: null,
   tabId: null,
   stepHistory: [],
   tokenTotals: { input: 0, output: 0 },
@@ -248,12 +249,26 @@ async function bridgeFetch(path, options = {}) {
   }
 }
 
+function normalizeNavigateUrl(raw) {
+  let url = String(raw || '').trim();
+  if (!url) throw new Error('Empty navigate URL');
+  if (/^(javascript|data|file|chrome|chrome-extension|edge|about):/i.test(url)) {
+    throw new Error(`Blocked unsafe URL scheme: ${url}`);
+  }
+  if (!/^https?:\/\//i.test(url)) {
+    url = `https://${url}`;
+  }
+  // Validate URL syntax
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Invalid URL protocol: ${parsed.protocol}`);
+  }
+  return parsed.href;
+}
+
 async function executeTabActionOrNavigate(tabId, actionObj) {
   if (actionObj.action === 'navigate') {
-    const url = String(actionObj.url || '').trim();
-    if (!/^https?:\/\//i.test(url)) {
-      throw new Error(`Invalid URL: ${url}`);
-    }
+    const url = normalizeNavigateUrl(actionObj.url);
     await chrome.tabs.update(tabId, { url });
     await waitForTabComplete(tabId);
     return { ok: true, note: `Navigated to ${url}` };
@@ -287,6 +302,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
   runState.running = true;
   runState.inApiLoop = true;
   runState.aborted = false;
+  runState.abortController = new AbortController();
   runState.tabId = tabId;
   if (!continueSession) {
     runState.stepHistory = [];
@@ -294,7 +310,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
   }
 
   emitEvent({ kind: 'status', running: true });
-  const maxSteps = Math.max(1, Math.min(40, Number(settings.maxSteps) || 15));
+  const maxSteps = Math.max(1, Math.min(40, Number(settings.maxSteps) || DEFAULT_SETTINGS.maxSteps));
   const systemPrompt = buildSystemPrompt(settings.language);
   const visionPref = normalizeVisionMode(settings.visionMode);
   let lastSnapshot = null;
@@ -352,12 +368,23 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
         pendingExtractedText
       );
       pendingExtractedText = '';
-      const { text, usage } = await callLLM({
-        settings,
-        systemPrompt,
-        messages,
-        screenshotDataUrl,
-      });
+      let llmRes;
+      try {
+        llmRes = await callLLM({
+          settings,
+          systemPrompt,
+          messages,
+          screenshotDataUrl,
+          signal: runState.abortController?.signal,
+        });
+      } catch (llmErr) {
+        if (llmErr?.name === 'AbortError' || runState.aborted) {
+          emitEvent({ kind: 'done', summary: t(settings.language, 'stoppedByUser'), stopped: true });
+          return;
+        }
+        throw llmErr;
+      }
+      const { text, usage } = llmRes;
 
       runState.tokenTotals.input += usage.inputTokens || 0;
       runState.tokenTotals.output += usage.outputTokens || 0;
@@ -522,9 +549,14 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
       summary: `Reached max steps (${maxSteps}).`,
     });
   } catch (err) {
-    emitEvent({ kind: 'error', message: err.message || t(settings.language, 'unknownError') });
+    if (err?.name === 'AbortError' || runState.aborted) {
+      emitEvent({ kind: 'done', summary: t(settings.language, 'stoppedByUser'), stopped: true });
+    } else {
+      emitEvent({ kind: 'error', message: err.message || t(settings.language, 'unknownError') });
+    }
   } finally {
     await setTabAgentState(tabId, false);
+    runState.abortController = null;
     runState.inApiLoop = false;
     runState.running = false;
     runState.aborted = false;
@@ -727,6 +759,19 @@ loadSettings().then(() => {
   if (currentSettings.provider === 'local_bridge') scheduleBridgePoll(300);
 });
 
+chrome.tabs?.onRemoved?.addListener((closedTabId) => {
+  if (runState.running && runState.tabId === closedTabId) {
+    runState.aborted = true;
+    try { runState.abortController?.abort(); } catch (_) {}
+    runState.abortController = null;
+    runState.running = false;
+    runState.inApiLoop = false;
+    runState.tabId = null;
+    emitEvent({ kind: 'done', summary: t(currentSettings.language, 'tabClosed'), stopped: true });
+    emitEvent({ kind: 'status', running: false });
+  }
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg || !msg.type) return false;
 
@@ -788,6 +833,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === 'STOP_AGENT') {
     runState.aborted = true;
+    try { runState.abortController?.abort(); } catch (_) {}
     const prevTab = runState.tabId;
     if (prevTab) setTabAgentState(prevTab, false);
     if (!runState.inApiLoop) {
@@ -803,6 +849,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const goal = String(msg.goal || '').trim();
     if (!goal) {
       sendResponse({ ok: false, error: 'Empty task' });
+      return false;
+    }
+    if (runState.running) {
+      sendResponse({ ok: false, error: t(currentSettings.language, 'alreadyRunning') });
       return false;
     }
 

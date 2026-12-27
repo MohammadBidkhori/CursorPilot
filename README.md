@@ -9,7 +9,7 @@
 *An open, Bring-Your-Own-Key alternative inspired by Claude in Chrome — supporting Gemini, OpenAI, Anthropic Claude, OpenRouter, Ollama, and Local Agent Bridges.*
 
 [![CI](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.2.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-34d399?style=flat-square)](extension/manifest.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
@@ -175,12 +175,12 @@ Requires **Node.js 22+** (zero external npm packages needed):
 
 ```bash
 # Run unit & bridge integration tests
-node --test tests/protocol.test.mjs tests/bridge.test.mjs
+node --test tests/protocol.test.mjs tests/providers.test.mjs tests/bridge.test.mjs
 
 # Run token efficiency benchmark
 node scripts/benchmark-tokens.mjs
 
-# Build Chrome Web Store upload ZIP (dist/cursorpilot-v1.1.0.zip)
+# Build Chrome Web Store upload ZIP (dist/cursorpilot-v1.3.0.zip)
 node scripts/pack-release.mjs
 ```
 

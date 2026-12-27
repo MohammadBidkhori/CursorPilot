@@ -9,7 +9,7 @@
 *جایگزین متن‌باز و BYOK الهام‌گرفته از Claude in Chrome — با پشتیبانی از Gemini، OpenAI، Anthropic Claude، OpenRouter، Ollama و پل محلی (Local Agent Bridge).*
 
 [![CI](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.2.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
+[![Version](https://img.shields.io/badge/version-1.3.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
 
@@ -68,7 +68,7 @@
 ## اجرای تست‌ها و ساخت بسته انتشار
 
 ```bash
-node --test tests/protocol.test.mjs tests/bridge.test.mjs
+node --test tests/protocol.test.mjs tests/providers.test.mjs tests/bridge.test.mjs
 node scripts/benchmark-tokens.mjs
 node scripts/pack-release.mjs
 ```

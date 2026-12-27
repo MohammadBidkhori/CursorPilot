@@ -7,6 +7,7 @@ const el = (id) => document.getElementById(id);
 let settings = { ...DEFAULT_SETTINGS };
 let bridgeConnected = false;
 let running = false;
+let runSeq = 0;
 let actionCards = new Map();
 
 function applyLanguage() {
@@ -119,7 +120,7 @@ function populateSettingsForm() {
   el('modelInput').value = settings.model || '';
   el('baseUrlInput').value = settings.baseUrl || '';
   el('languageSelect').value = settings.language || 'fa';
-  el('maxStepsInput').value = settings.maxSteps || 15;
+  el('maxStepsInput').value = settings.maxSteps || DEFAULT_SETTINGS.maxSteps;
   el('showCursorInput').checked = settings.showCursor !== false;
   el('showElementIdsInput').checked = Boolean(settings.showElementIds);
   el('visionModeSelect').value = normalizeVisionMode(settings.visionMode);
@@ -215,13 +216,13 @@ function renderActionCard(step, actionObj) {
   card.appendChild(body);
 
   el('timeline').appendChild(card);
-  actionCards.set(step, card);
+  actionCards.set(`${runSeq}:${step}`, card);
   scrollTimeline();
   return card;
 }
 
 function updateActionCardResult(step, ok, result, error) {
-  const card = actionCards.get(step);
+  const card = actionCards.get(`${runSeq}:${step}`);
   if (!card) return;
   card.classList.add(ok ? 'ok' : 'fail');
   const body = card.querySelector('.action-body');
@@ -239,10 +240,17 @@ function addSnapshotCard(snapshot, compactSnapshot, estTokens) {
 
   const head = document.createElement('div');
   head.className = 'action-head';
-  head.innerHTML = `
-    <span class="action-tag">${t(settings.language, 'snapshotTitle')}</span>
-    <span class="action-step">${t(settings.language, 'elementsCount', { count: snapshot.elementCount })} • ${t(settings.language, 'estTokens', { tokens: estTokens })}</span>
-  `;
+
+  const tag = document.createElement('span');
+  tag.className = 'action-tag';
+  tag.textContent = t(settings.language, 'snapshotTitle');
+
+  const meta = document.createElement('span');
+  meta.className = 'action-step';
+  meta.textContent = `${t(settings.language, 'elementsCount', { count: snapshot.elementCount })} • ${t(settings.language, 'estTokens', { tokens: estTokens })}`;
+
+  head.appendChild(tag);
+  head.appendChild(meta);
 
   const pre = document.createElement('pre');
   pre.className = 'snapshot-box';
@@ -413,7 +421,7 @@ el('settingsForm').addEventListener('submit', async (e) => {
     model: el('modelInput').value.trim(),
     baseUrl: el('baseUrlInput').value.trim(),
     language: el('languageSelect').value,
-    maxSteps: Math.max(1, Math.min(40, Number(el('maxStepsInput').value) || 15)),
+    maxSteps: Math.max(1, Math.min(40, Number(el('maxStepsInput').value) || DEFAULT_SETTINGS.maxSteps)),
     showCursor: el('showCursorInput').checked,
     showElementIds: el('showElementIdsInput').checked,
     visionMode: normalizeVisionMode(el('visionModeSelect').value),
@@ -441,6 +449,7 @@ chrome.runtime.onMessage.addListener((msg) => {
       updateStatusBadge();
       break;
     case 'status':
+      if (ev.running && !running) runSeq++;
       updateRunningUI(ev.running);
       break;
     case 'tokens':

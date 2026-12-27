@@ -33,6 +33,7 @@ jobs:
             scripts/generate-store-assets.mjs \
             scripts/benchmark-tokens.mjs \
             tests/protocol.test.mjs \
+            tests/providers.test.mjs \
             tests/bridge.test.mjs; do
             node --check "$f"
           done
@@ -42,7 +43,7 @@ jobs:
           node -e "const fs=require('fs'),p=require('path');const m=JSON.parse(fs.readFileSync('extension/manifest.json','utf8'));const req=[m.background.service_worker,m.side_panel.default_path,...Object.values(m.icons),...m.content_scripts.flatMap(c=>c.js)];for(const r of req){if(!fs.existsSync(p.join('extension',r)))throw new Error('Missing '+r);}console.log('Manifest valid:',m.name,'v'+m.version);"
 
       - name: Run unit & integration tests
-        run: node --test tests/protocol.test.mjs tests/bridge.test.mjs
+        run: node --test tests/protocol.test.mjs tests/providers.test.mjs tests/bridge.test.mjs
 
       - name: Run token efficiency benchmark
         run: node scripts/benchmark-tokens.mjs

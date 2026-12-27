@@ -18,6 +18,10 @@
     '[role="tab"]',
     '[role="menuitem"]',
     '[contenteditable="true"]',
+    '[contenteditable=""]',
+    '[contenteditable="plaintext-only"]',
+    'summary',
+    '[tabindex="0"]',
     '[onclick]',
   ].join(',');
 
@@ -600,6 +604,12 @@
       const rect = el.getBoundingClientRect();
       // Skip elements extremely far off-screen horizontally
       if (rect.right < -200 || rect.left > vw + 200) continue;
+      // Skip giant wrapper containers that only have tabindex="0"
+      if (el.tagName !== 'BODY' && el.getAttribute('tabindex') === '0' &&
+          !el.matches('a,button,input,textarea,select,[role],[contenteditable]') &&
+          rect.width > vw * 0.92 && rect.height > vh * 0.85) {
+        continue;
+      }
 
       const inViewport = rect.bottom >= 0 && rect.top <= vh && rect.right >= 0 && rect.left <= vw;
       const distance = inViewport
@@ -926,6 +936,9 @@
         el.click?.();
         hideHighlightSoon(420);
         await sleep(110);
+        if (!el.isConnected) {
+          return { ok: true, note: `Clicked [${actionObj.id}]` };
+        }
         const postLabel = getAccessibleLabel(el);
         const isActive = el.checked === true ||
           el.getAttribute('aria-pressed') === 'true' ||
@@ -962,24 +975,48 @@
         const baseText = shouldClear ? '' : String(el.value ?? el.textContent ?? '');
         const textToType = String(actionObj.text ?? '');
 
-        if (shouldClear) {
-          setNativeValue(el, '');
-        }
+        if (el.isContentEditable) {
+          el.focus?.();
+          try {
+            const sel = window.getSelection();
+            if (sel) {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              if (!shouldClear) range.collapse(false);
+              sel.removeAllRanges();
+              sel.addRange(range);
+            }
+            if (shouldClear) {
+              document.execCommand?.('delete', false);
+            }
+            const inserted = textToType ? document.execCommand?.('insertText', false, textToType) : true;
+            if (!inserted || (textToType && !(el.textContent || '').includes(textToType.slice(0, 8)))) {
+              setNativeValue(el, baseText + textToType, textToType);
+            }
+          } catch (_) {
+            setNativeValue(el, baseText + textToType, textToType);
+          }
+          el.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          if (shouldClear) {
+            setNativeValue(el, '');
+          }
 
-        // Crisp visible typing animation (~110ms total)
-        const steps = Math.max(1, Math.min(5, textToType.length));
-        const chunkSize = Math.ceil(textToType.length / steps);
-        let current = baseText;
-        for (let i = 0; i < textToType.length; i += chunkSize) {
-          const chunk = textToType.slice(i, i + chunkSize);
-          current += chunk;
-          setNativeValue(el, current, chunk);
-          if (steps > 1) await sleep(22);
+          // Crisp visible typing animation (~110ms total)
+          const steps = Math.max(1, Math.min(5, textToType.length));
+          const chunkSize = Math.ceil(textToType.length / steps);
+          let current = baseText;
+          for (let i = 0; i < textToType.length; i += chunkSize) {
+            const chunk = textToType.slice(i, i + chunkSize);
+            current += chunk;
+            setNativeValue(el, current, chunk);
+            if (steps > 1) await sleep(22);
+          }
+          if (textToType.length === 0) {
+            setNativeValue(el, baseText, '');
+          }
+          el.dispatchEvent(new Event('change', { bubbles: true }));
         }
-        if (textToType.length === 0) {
-          setNativeValue(el, baseText, '');
-        }
-        el.dispatchEvent(new Event('change', { bubbles: true }));
 
         const actualVal = el.isContentEditable ? (el.textContent || '') : (el.value || '');
         if (actionObj.submit) {
@@ -1038,17 +1075,49 @@
         const direction = String(actionObj.direction || 'down').toLowerCase();
         const amount = Number(actionObj.amount) || Math.round(window.innerHeight * 0.65);
         setCursorLabel(label || `Scroll ${direction}`);
-        if (direction === 'top') {
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        } else if (direction === 'bottom') {
-          window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
-        } else if (direction === 'up') {
-          window.scrollBy({ top: -Math.abs(amount), behavior: 'smooth' });
-        } else {
-          window.scrollBy({ top: Math.abs(amount), behavior: 'smooth' });
+
+        const winScrollable = document.documentElement.scrollHeight > window.innerHeight + 20;
+        let container = null;
+        if (!winScrollable) {
+          // Find largest visible scrollable container (e.g. SPA modals / dashboards)
+          let bestArea = 0;
+          const allEls = document.querySelectorAll('div, main, section, ul, article');
+          for (const node of allEls) {
+            if (node === host || host.contains(node)) continue;
+            if (node.scrollHeight <= node.clientHeight + 40) continue;
+            const cs = window.getComputedStyle(node);
+            if (!/(auto|scroll)/.test(cs.overflowY)) continue;
+            const r = node.getBoundingClientRect();
+            const area = r.width * r.height;
+            if (area > bestArea && r.width > 120 && r.height > 120) {
+              bestArea = area;
+              container = node;
+            }
+          }
         }
+
+        const beforeY = container ? container.scrollTop : window.scrollY;
+        const maxScroll = container
+          ? container.scrollHeight - container.clientHeight
+          : document.documentElement.scrollHeight;
+
+        if (container) {
+          if (direction === 'top') container.scrollTo({ top: 0, behavior: 'smooth' });
+          else if (direction === 'bottom') container.scrollTo({ top: maxScroll, behavior: 'smooth' });
+          else if (direction === 'up') container.scrollBy({ top: -Math.abs(amount), behavior: 'smooth' });
+          else container.scrollBy({ top: Math.abs(amount), behavior: 'smooth' });
+        } else {
+          if (direction === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+          else if (direction === 'bottom') window.scrollTo({ top: maxScroll, behavior: 'smooth' });
+          else if (direction === 'up') window.scrollBy({ top: -Math.abs(amount), behavior: 'smooth' });
+          else window.scrollBy({ top: Math.abs(amount), behavior: 'smooth' });
+        }
+
         await sleep(240);
-        return { ok: true, note: `Scrolled ${direction}` };
+        const afterY = container ? container.scrollTop : window.scrollY;
+        const moved = Math.abs(afterY - beforeY);
+        const suffix = moved < 5 ? ' (reached boundary — no more content in this direction)' : '';
+        return { ok: true, note: `Scrolled ${direction}${suffix}` };
       }
 
       case 'press_key': {

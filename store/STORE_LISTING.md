@@ -6,7 +6,7 @@ Use the copy-paste fields below in the [Chrome Web Store Developer Dashboard](ht
 
 ## 1. Product Details
 - **Name:** `CursorPilot — AI Browser Agent`
-- **Version:** `1.2.0`
+- **Version:** `1.3.0`
 - **Category:** `Productivity`
 - **Primary Language:** `English` (with built-in bilingual Persian/RTL & English/LTR UI)
 - **Short Summary (≤132 chars):**
@@ -41,7 +41,7 @@ Key Features:
 - **`<all_urls>`**: Required so the user can automate any `http://` or `https://` website they choose, as well as connect to their chosen AI API or local bridge endpoint.
 
 ## 5. Assets Ready in This Repo
-- **Upload Package:** `dist/cursorpilot-v1.2.0.zip`
+- **Upload Package:** `dist/cursorpilot-v1.3.0.zip`
 - **Small Promo Tile (440×280):** `store/promo-small-440x280.png`
 - **Marquee Promo Tile (1400×560):** `store/promo-marquee-1400x560.png`
 - **Store Icon (128×128):** `extension/icons/icon128.png`
