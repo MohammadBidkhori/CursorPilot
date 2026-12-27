@@ -232,7 +232,7 @@ export function buildSystemPrompt(lang = 'fa') {
     'click(id) | type(id,text,submit?:bool,clear?:bool) | select(id,value) | hover(id)',
     'scroll(direction:"down"|"up"|"top"|"bottom",amount?:num) | press_key(key) | navigate(url)',
     'extract(selector?) | wait(ms) | ask_user(question) | done(summary)',
-    'Rules: "action" is always a string name, never nested. Target by latest [id]. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed actions. Call done when finished.',
+    'Rules: "action" is always a string name, never nested. Target by latest [id]. On RESTRICTED_PAGE, call navigate first. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed actions. Call done when finished.',
   ].join('\n');
 }
 

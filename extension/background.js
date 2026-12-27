@@ -76,7 +76,24 @@ async function saveSettings(partial) {
 }
 
 function isScriptableUrl(url) {
-  return typeof url === 'string' && /^https?:\/\//i.test(url);
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return false;
+  if (/^https?:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/i.test(url)) {
+    return false;
+  }
+  return true;
+}
+
+function makeRestrictedSnapshot(tab) {
+  const url = tab?.url || 'chrome://newtab';
+  const title = tab?.title || '';
+  const compactSnapshot = `U: ${url} (RESTRICTED_PAGE: cannot inspect/click here; call navigate with an https:// URL first)\nE(0):`;
+  return {
+    tab,
+    restricted: true,
+    snapshot: { url, title, elements: [], elementCount: 0, restricted: true },
+    compactSnapshot,
+    estTokens: estimateTokens(compactSnapshot),
+  };
 }
 
 async function getActiveTab() {
@@ -105,8 +122,16 @@ async function ensureContentScript(tabId) {
   return tab;
 }
 
-async function getTabSnapshot(tabId, goal = '') {
-  const tab = await ensureContentScript(tabId);
+async function getTabSnapshot(tabId, goal = '', options = {}) {
+  const tab = await chrome.tabs.get(tabId);
+  if (!tab || !isScriptableUrl(tab.url)) {
+    if (options.allowRestricted) {
+      return makeRestrictedSnapshot(tab);
+    }
+    throw new Error(t(currentSettings.language, 'restrictedPage'));
+  }
+
+  await ensureContentScript(tabId);
   const res = await chrome.tabs.sendMessage(tabId, {
     type: 'GET_SNAPSHOT',
     showBadges: Boolean(currentSettings.showElementIds),
@@ -117,7 +142,7 @@ async function getTabSnapshot(tabId, goal = '') {
   }
   const compactSnapshot = formatCompactSnapshot(res.snapshot);
   const estTokens = estimateTokens(compactSnapshot);
-  return { tab, snapshot: res.snapshot, compactSnapshot, estTokens };
+  return { tab, restricted: false, snapshot: res.snapshot, compactSnapshot, estTokens };
 }
 
 async function setTabAgentState(tabId, active, label = '') {
@@ -189,6 +214,11 @@ async function executeTabActionOrNavigate(tabId, actionObj) {
     return { ok: true, note: `Navigated to ${url}` };
   }
 
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (!tab || !isScriptableUrl(tab.url)) {
+    throw new Error('Cannot click/type on a Chrome system page. Use navigate to open an http/https website first.');
+  }
+
   await ensureContentScript(tabId);
   const res = await chrome.tabs.sendMessage(tabId, {
     type: 'EXECUTE_ACTION',
@@ -224,22 +254,26 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
   let totalSavedTokens = 0;
 
   try {
-    await ensureContentScript(tabId);
-    await setTabAgentState(tabId, true, 'CursorPilot...');
-
     for (let step = 1; step <= maxSteps; step++) {
       if (runState.aborted) {
         emitEvent({ kind: 'done', summary: t(settings.language, 'stoppedByUser'), stopped: true });
         return;
       }
 
-      const { snapshot: currSnapshot } = await getTabSnapshot(tabId, goal);
-      const diff = computeSnapshotDiff(lastSnapshot, currSnapshot);
-      lastSnapshot = currSnapshot;
-      totalSavedTokens += diff.savedTokens || 0;
+      const snapData = await getTabSnapshot(tabId, goal, { allowRestricted: true });
+      let pageContextText = snapData.compactSnapshot;
+      if (snapData.restricted) {
+        lastSnapshot = null;
+      } else {
+        await setTabAgentState(tabId, true, 'CursorPilot...');
+        const diff = computeSnapshotDiff(lastSnapshot, snapData.snapshot);
+        lastSnapshot = snapData.snapshot;
+        totalSavedTokens += diff.savedTokens || 0;
+        pageContextText = diff.text;
+      }
 
       let screenshotDataUrl = null;
-      if (settings.visionMode) {
+      if (settings.visionMode && !snapData.restricted) {
         try {
           screenshotDataUrl = await chrome.tabs.captureVisibleTab(null, {
             format: 'jpeg',
@@ -253,7 +287,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
       const messages = buildAgentMessages(
         goal,
         runState.stepHistory,
-        diff.text,
+        pageContextText,
         sessionState.userReplies
       );
       const { text, usage } = await callLLM({
@@ -370,7 +404,7 @@ async function submitBridgeTask(goal, tabId) {
   emitEvent({ kind: 'status', running: true });
 
   try {
-    const snapData = await getTabSnapshot(tabId);
+    const snapData = await getTabSnapshot(tabId, goal, { allowRestricted: true });
     const res = await bridgeFetch('/ext/task', {
       method: 'POST',
       body: JSON.stringify({
@@ -384,7 +418,9 @@ async function submitBridgeTask(goal, tabId) {
     });
     runState.bridgeTaskId = res.taskId || null;
     setBridgeStatus(true);
-    await setTabAgentState(tabId, true, goal.slice(0, 40));
+    if (!snapData.restricted) {
+      await setTabAgentState(tabId, true, goal.slice(0, 40));
+    }
     emitEvent({
       kind: 'message',
       role: 'assistant',
@@ -408,7 +444,7 @@ async function handleBridgeCommand(cmd) {
   try {
     if (cmd.type === 'snapshot') {
       if (!tabId) throw new Error(t(currentSettings.language, 'noActiveTab'));
-      const snapData = await getTabSnapshot(tabId);
+      const snapData = await getTabSnapshot(tabId, '', { allowRestricted: true });
       await bridgeFetch('/ext/result', {
         method: 'POST',
         body: JSON.stringify({
@@ -636,7 +672,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await loadSettings();
       const tab = await getActiveTab();
       if (!tab?.id) throw new Error(t(currentSettings.language, 'noActiveTab'));
-      if (!isScriptableUrl(tab.url)) throw new Error(t(currentSettings.language, 'restrictedPage'));
 
       if (currentSettings.provider === 'local_bridge') {
         submitBridgeTask(goal, tab.id);
