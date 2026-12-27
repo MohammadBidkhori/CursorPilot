@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_SETTINGS,
+  normalizeVisionMode,
   formatCompactSnapshot,
   computeSnapshotDiff,
   estimateTokens,
@@ -167,6 +169,19 @@ test('parseAgentResponse handles batched actions, single actions, multi-JSON, an
   assert.equal(flatType.action, 'scroll');
   assert.equal(flatType.direction, 'down');
 
+  const see = parseAgentAction('{"thought":"Check modal layout","action":"see_screen"}');
+  assert.equal(see.action, 'see_screen');
+
   assert.throws(() => parseAgentAction('not json at all'));
   assert.throws(() => parseAgentAction('{"action":"rm_rf"}'));
+});
+
+test('normalizeVisionMode defaults to smart and migrates legacy booleans', () => {
+  assert.equal(DEFAULT_SETTINGS.visionMode, 'smart');
+  assert.equal(normalizeVisionMode('smart'), 'smart');
+  assert.equal(normalizeVisionMode('off'), 'off');
+  assert.equal(normalizeVisionMode('always'), 'always');
+  assert.equal(normalizeVisionMode(true), 'always');
+  assert.equal(normalizeVisionMode(false), 'off');
+  assert.equal(normalizeVisionMode(undefined), 'smart');
 });

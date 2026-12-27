@@ -9,7 +9,7 @@
 *جایگزین متن‌باز و BYOK الهام‌گرفته از Claude in Chrome — با پشتیبانی از Gemini، OpenAI، Anthropic Claude، OpenRouter، Ollama و پل محلی (Local Agent Bridge).*
 
 [![CI](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.1.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
+[![Version](https://img.shields.io/badge/version-1.2.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
 
@@ -49,7 +49,9 @@
 
 ## امکانات کلیدی
 
-- **نشانگر موس هوش مصنوعی روی صفحه (Shadow DOM)** با حرکت نرم، هایلایت عنصر هدف، افکت موج کلیک و دکمه توقف سریع.
+- **نشانگر موس زنده و واقعی (Shadow DOM)**: حرکت منحنی **Bézier** همراه با ردپای محوشونده، هاله درخشان، انیمیشن نفس‌کشیدن هنگام فکر کردن، افکت فشرده‌شدن کلیک و دکمه توقف سریع.
+- **ترکیبی هوشمند Set-of-Mark (`smart`)**: ارسال اسکرین‌شات فشرده `960px` با شماره‌های `[id]` فقط روی صفحات جدید، مودال‌ها، خطاها یا اکشن `see_screen()` و استفاده از Delta متنی (~24 توکن) در مراحل معمولی.
+- **سازگار با مودال‌های جستجوی SPA (مثل دیجی‌کالا)**: کلیک خودکار روی تریگر جستجو، انتقال فوکوس به `<input>` واقعی، بررسی قابل‌ویرایش بودن، تایپ انیمیشنی با `InputEvent` و ارسال دقیق `Enter`.
 - **مقاوم در برابر SPA (React / Vue / Next.js)**: استفاده از native value setter و یافتن مجدد عنصر بر اساس fingerprint در صورت re-render شدن صفحه.
 - **سوال تعاملی از کاربر (`ask_user`)**: هرجا فرم به اطلاعات شخصی یا تأیید نیاز داشت، می‌پرسد و پس از پاسخ شما ادامه می‌دهد.
 - **پشتیبانی از همه مدل‌ها**: Gemini، OpenAI، Anthropic Claude، سرویس‌دهنده‌های سازگار با OpenAI (مثل OpenRouter و Ollama) و پل محلی.

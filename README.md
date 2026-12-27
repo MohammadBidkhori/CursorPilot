@@ -9,7 +9,7 @@
 *An open, Bring-Your-Own-Key alternative inspired by Claude in Chrome — supporting Gemini, OpenAI, Anthropic Claude, OpenRouter, Ollama, and Local Agent Bridges.*
 
 [![CI](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/MohammadBidkhori/CursorPilot/actions/workflows/ci.yml)
-[![Version](https://img.shields.io/badge/version-1.1.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
+[![Version](https://img.shields.io/badge/version-1.2.0-d97757?style=flat-square)](https://github.com/MohammadBidkhori/CursorPilot/releases)
 [![Chrome MV3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=flat-square&logo=googlechrome&logoColor=white)](extension/manifest.json)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-34d399?style=flat-square)](extension/manifest.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](LICENSE)
@@ -42,7 +42,9 @@ Measured directly with [`node scripts/benchmark-tokens.mjs`](scripts/benchmark-t
 
 ## Key Features
 
-- **Animated On-Page AI Cursor (Shadow DOM Isolated)** — Glides smoothly to target elements with cubic ease-out motion, glowing highlight boxes, click ripples, a subtle pulsing viewport border, and a floating **Stop** button.
+- **Living Human-Like AI Cursor (Shadow DOM Isolated)** — Glides along a natural **quadratic Bézier curve** with fading terracotta motion trails, glowing coral aura, breathing thinking indicator, click-press scale animation, highlight boxes, click ripples, and a floating **Stop** button.
+- **Smart Hybrid Set-of-Mark Vision (`smart` default)** — Combines compact DOM + **on-demand 960px Set-of-Mark (`[id]`) screenshots** ONLY on new pages, modals, errors, or explicit `see_screen()` calls, while using ~24-token Delta DOM on routine steps. Switch freely between `Smart Hybrid`, `Text DOM Only`, and `Always Vision`.
+- **SPA Search-Modal & Input Reliability** — Detects click-to-open-modal triggers (like Digikala's search bar), automatically switches focus to the real `<input>`, verifies editability, performs fast animated typing with native setters + `InputEvent`, and robustly submits with `Enter` / `requestSubmit`.
 - **5-Layer Ultra-Low-Token Engine**
   1. **Symbolic DOM Compression** (`L`=link, `B`=button, `I(type)`=input, `T`=textarea, `S`=select) with duplicate-link removal and password masking (`***`).
   2. **Delta DOM Diffing** — On step 2+ of the same page, sends *only* `ADDED`, `CHANGED`, and `REMOVED` elements (falling back to a full snapshot on navigation or >35% churn).

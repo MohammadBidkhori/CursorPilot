@@ -88,15 +88,41 @@
       transition: opacity 0.2s ease;
       transform: translate3d(-100px, -100px, 0);
       will-change: transform;
-      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
+      filter: drop-shadow(0 0 10px rgba(217, 119, 87, 0.72)) drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
     }
     .cp-cursor.visible {
       opacity: 1;
     }
+    .cp-cursor.thinking svg {
+      animation: cpCursorBreathe 1.4s ease-in-out infinite;
+    }
+    .cp-cursor.clicking svg {
+      transform: scale(0.82);
+    }
+    @keyframes cpCursorBreathe {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
     .cp-cursor svg {
       display: block;
-      width: 26px;
-      height: 26px;
+      width: 30px;
+      height: 30px;
+      transform-origin: 4px 3px;
+      transition: transform 0.12s ease;
+    }
+    .cp-trail {
+      position: fixed;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(217, 119, 87, 0.55);
+      transform: translate(-50%, -50%) scale(1);
+      pointer-events: none;
+      animation: cpTrailFade 0.45s ease-out forwards;
+    }
+    @keyframes cpTrailFade {
+      0% { opacity: 0.7; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(0.25); }
     }
     .cp-cursor-label {
       position: absolute;
@@ -194,16 +220,16 @@
     }
     .cp-badge {
       position: fixed;
-      background: #1c1917;
-      color: #fed7aa;
-      border: 1px solid #d97757;
-      font-size: 10px;
-      font-weight: 700;
+      background: #141312;
+      color: #fff7ed;
+      border: 1.5px solid #d97757;
+      font-size: 11px;
+      font-weight: 800;
       line-height: 1;
-      padding: 2px 4px;
-      border-radius: 4px;
+      padding: 2.5px 5px;
+      border-radius: 5px;
       transform: translate(-25%, -75%);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
     }
   `;
 
@@ -283,16 +309,38 @@
     agentActive = Boolean(active);
     glowEl.classList.toggle('active', agentActive);
     pillEl.classList.toggle('active', agentActive);
+    cursorEl.classList.toggle('thinking', agentActive);
     if (active) {
       if (label) setCursorLabel(label);
-      if (showCursor) cursorEl.classList.add('visible');
+      if (showCursor) {
+        cursorEl.classList.add('visible');
+        cursorEl.style.transform = `translate3d(${cursorPos.x}px, ${cursorPos.y}px, 0)`;
+      }
     } else {
       cursorEl.classList.remove('visible');
+      cursorEl.classList.remove('thinking');
       highlightEl.classList.remove('visible');
     }
   }
 
-  function moveCursorTo(targetX, targetY, label = '', duration = 420) {
+  function spawnTrailDot(x, y) {
+    if (!showCursor) return;
+    ensureHostMounted();
+    const d = document.createElement('div');
+    d.className = 'cp-trail';
+    d.style.left = `${x}px`;
+    d.style.top = `${y}px`;
+    root.appendChild(d);
+    setTimeout(() => d.remove(), 460);
+  }
+
+  function pulseCursorClick() {
+    if (!showCursor) return;
+    cursorEl.classList.add('clicking');
+    setTimeout(() => cursorEl.classList.remove('clicking'), 170);
+  }
+
+  function moveCursorTo(targetX, targetY, label = '', duration = 560) {
     ensureHostMounted();
     if (label) setCursorLabel(label);
     if (!showCursor) {
@@ -307,17 +355,37 @@
     const startY = cursorPos.y;
     const clampedX = Math.max(4, Math.min(window.innerWidth - 8, targetX));
     const clampedY = Math.max(4, Math.min(window.innerHeight - 8, targetY));
+
+    // Quadratic Bézier control point for natural human-like curve
+    const dx = clampedX - startX;
+    const dy = clampedY - startY;
+    const dist = Math.hypot(dx, dy);
+    const arc = Math.min(90, Math.max(18, dist * 0.22));
+    const nx = dist > 1 ? -dy / dist : 0;
+    const ny = dist > 1 ? dx / dist : 0;
+    const ctrlX = (startX + clampedX) * 0.5 + nx * arc;
+    const ctrlY = (startY + clampedY) * 0.5 + ny * arc;
+
     const startTime = performance.now();
+    let lastTrailStep = 0;
 
     return new Promise((resolve) => {
       function tick(now) {
         const t = Math.min(1, (now - startTime) / duration);
-        // Cubic ease-out
-        const eased = 1 - Math.pow(1 - t, 3);
-        const cx = startX + (clampedX - startX) * eased;
-        const cy = startY + (clampedY - startY) * eased;
+        // Smooth cubic ease-in-out
+        const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        const inv = 1 - e;
+        const cx = inv * inv * startX + 2 * inv * e * ctrlX + e * e * clampedX;
+        const cy = inv * inv * startY + 2 * inv * e * ctrlY + e * e * clampedY;
         cursorEl.style.transform = `translate3d(${cx}px, ${cy}px, 0)`;
         cursorPos = { x: cx, y: cy };
+
+        const stepIdx = Math.floor(t * 6);
+        if (stepIdx > lastTrailStep && t < 0.96) {
+          lastTrailStep = stepIdx;
+          spawnTrailDot(cx + 4, cy + 4);
+        }
+
         if (t < 1) {
           animRaf = requestAnimationFrame(tick);
         } else {
@@ -607,7 +675,7 @@
   }
 
   // --- Action Executor ---
-  function setNativeValue(el, value) {
+  function setNativeValue(el, value, inputChunk = null) {
     const tag = el.tagName.toLowerCase();
     if (tag === 'input') {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
@@ -622,15 +690,34 @@
     } else {
       el.value = value;
     }
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.dispatchEvent(new Event('change', { bubbles: true }));
+    try {
+      el.dispatchEvent(new InputEvent('input', {
+        bubbles: true,
+        composed: true,
+        inputType: 'insertText',
+        data: inputChunk !== null ? inputChunk : value,
+      }));
+    } catch (_) {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+
+  function isEditableElement(el) {
+    if (!el || !el.tagName) return false;
+    const tag = el.tagName.toLowerCase();
+    if (tag === 'textarea') return true;
+    if (tag === 'input') {
+      const t = (el.getAttribute('type') || 'text').toLowerCase();
+      return !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'image', 'range', 'color'].includes(t);
+    }
+    return Boolean(el.isContentEditable);
   }
 
   function dispatchKey(target, key) {
-    const init = { key, code: key, bubbles: true, cancelable: true };
-    if (key === 'Enter') init.keyCode = 13;
-    if (key === 'Escape') init.keyCode = 27;
-    if (key === 'Tab') init.keyCode = 9;
+    const init = { key, code: key, bubbles: true, cancelable: true, composed: true };
+    if (key === 'Enter') { init.keyCode = 13; init.which = 13; }
+    if (key === 'Escape') { init.keyCode = 27; init.which = 27; }
+    if (key === 'Tab') { init.keyCode = 9; init.which = 9; }
     target.dispatchEvent(new KeyboardEvent('keydown', init));
     target.dispatchEvent(new KeyboardEvent('keypress', init));
     target.dispatchEvent(new KeyboardEvent('keyup', init));
@@ -687,6 +774,7 @@
         const { rect, x, y } = getCenter(el);
         highlightRect(rect);
         await moveCursorTo(x, y, label || `Click [${actionObj.id}]`);
+        pulseCursorClick();
         spawnRipple(x, y);
         const mouseInit = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y };
         el.dispatchEvent(new PointerEvent('pointerdown', mouseInit));
@@ -696,32 +784,78 @@
         el.dispatchEvent(new MouseEvent('mouseup', mouseInit));
         el.click?.();
         hideHighlightSoon();
-        await sleep(300);
+        await sleep(320);
         return { ok: true, note: `Clicked [${actionObj.id}]` };
       }
 
       case 'type': {
-        const el = await resolveElement(actionObj.id);
-        const { rect, x, y } = getCenter(el);
+        let el = await resolveElement(actionObj.id);
+        let { rect, x, y } = getCenter(el);
         highlightRect(rect);
         await moveCursorTo(x, y, label || `Type in [${actionObj.id}]`);
+        pulseCursorClick();
         spawnRipple(x, y);
+        el.click?.();
         el.focus?.();
+        await sleep(160);
+
+        // Handle SPA search triggers (e.g. Digikala) that open a modal and focus a real <input>
+        if (!isEditableElement(el)) {
+          const active = document.activeElement;
+          if (active && isEditableElement(active)) {
+            el = active;
+            const nc = getCenter(el);
+            rect = nc.rect;
+            x = nc.x;
+            y = nc.y;
+            highlightRect(rect);
+            await moveCursorTo(x, y, label || 'Typing in active input', 320);
+          } else {
+            hideHighlightSoon(250);
+            throw new Error(`Element [${actionObj.id}] is not editable; clicked it to reveal input — check updated page for the real input box.`);
+          }
+        }
+
         const shouldClear = actionObj.clear !== false;
-        const nextText = shouldClear
-          ? String(actionObj.text ?? '')
-          : `${el.value ?? el.textContent ?? ''}${actionObj.text ?? ''}`;
-        setNativeValue(el, nextText);
+        const baseText = shouldClear ? '' : String(el.value ?? el.textContent ?? '');
+        const textToType = String(actionObj.text ?? '');
+
+        if (shouldClear) {
+          setNativeValue(el, '');
+        }
+
+        // Fast visible typing animation (~220–450ms total)
+        const steps = Math.max(1, Math.min(8, textToType.length));
+        const chunkSize = Math.ceil(textToType.length / steps);
+        let current = baseText;
+        for (let i = 0; i < textToType.length; i += chunkSize) {
+          const chunk = textToType.slice(i, i + chunkSize);
+          current += chunk;
+          setNativeValue(el, current, chunk);
+          if (steps > 1) await sleep(42);
+        }
+        if (textToType.length === 0) {
+          setNativeValue(el, baseText, '');
+        }
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+
+        const actualVal = el.isContentEditable ? (el.textContent || '') : (el.value || '');
         if (actionObj.submit) {
-          await sleep(100);
+          await sleep(220);
           dispatchKey(el, 'Enter');
           if (el.form && typeof el.form.requestSubmit === 'function') {
             try { el.form.requestSubmit(); } catch (_) { /* ignore */ }
+          } else if (el.form) {
+            const sub = el.form.querySelector('button[type="submit"], input[type="submit"]');
+            sub?.click?.();
           }
         }
         hideHighlightSoon();
-        await sleep(260);
-        return { ok: true, note: `Typed "${cleanText(actionObj.text, 30)}" into [${actionObj.id}]` };
+        await sleep(280);
+        return {
+          ok: true,
+          note: `Typed "${cleanText(actualVal || textToType, 30)}" into [${actionObj.id}]${actionObj.submit ? ' + Enter' : ''}`,
+        };
       }
 
       case 'select': {
@@ -859,7 +993,7 @@
       return false;
     }
 
-    if (msg.type === 'TOGGLE_BADGES') {
+    if (msg.type === 'TOGGLE_BADGES' || msg.type === 'SET_SOM_OVERLAY') {
       badgesVisible = Boolean(msg.show);
       if (badgesVisible) {
         renderBadges(lastSnapshot || extractPageSnapshot());

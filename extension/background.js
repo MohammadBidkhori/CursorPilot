@@ -1,5 +1,6 @@
 import {
   DEFAULT_SETTINGS,
+  normalizeVisionMode,
   formatCompactSnapshot,
   computeSnapshotDiff,
   estimateTokens,
@@ -159,6 +160,49 @@ async function setTabAgentState(tabId, active, label = '') {
   }
 }
 
+async function downscaleDataUrl(dataUrl, maxWidth = 960, quality = 0.48) {
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const bitmap = await createImageBitmap(blob);
+    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = new OffscreenCanvas(w, h);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    bitmap.close?.();
+    const outBlob = await canvas.convertToBlob({ type: 'image/jpeg', quality });
+    const buf = new Uint8Array(await outBlob.arrayBuffer());
+    let binary = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < buf.length; i += chunk) {
+      binary += String.fromCharCode(...buf.subarray(i, i + chunk));
+    }
+    return `data:image/jpeg;base64,${btoa(binary)}`;
+  } catch (_) {
+    return dataUrl;
+  }
+}
+
+async function captureSoMScreenshot(tabId) {
+  let raw = null;
+  try {
+    await chrome.tabs.sendMessage(tabId, { type: 'SET_SOM_OVERLAY', show: true }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 70));
+    raw = await chrome.tabs.captureVisibleTab(null, { format: 'jpeg', quality: 60 });
+  } catch (_) {
+    return null;
+  } finally {
+    await chrome.tabs.sendMessage(tabId, {
+      type: 'SET_SOM_OVERLAY',
+      show: Boolean(currentSettings.showElementIds),
+    }).catch(() => {});
+  }
+  if (!raw) return null;
+  return downscaleDataUrl(raw, 960, 0.48);
+}
+
 async function waitForTabComplete(tabId, timeoutMs = 15000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
@@ -252,11 +296,14 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
   emitEvent({ kind: 'status', running: true });
   const maxSteps = Math.max(1, Math.min(40, Number(settings.maxSteps) || 15));
   const systemPrompt = buildSystemPrompt(settings.language);
+  const visionPref = normalizeVisionMode(settings.visionMode);
   let lastSnapshot = null;
   let totalSavedTokens = 0;
   let pendingExtractedText = '';
   let lastActionSig = '';
   let repeatCount = 0;
+  let forceNextVision = false;
+  let prevStepFailed = false;
 
   try {
     for (let step = 1; step <= maxSteps; step++) {
@@ -267,6 +314,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
 
       const snapData = await getTabSnapshot(tabId, goal, { allowRestricted: true });
       let pageContextText = snapData.compactSnapshot;
+      let isFullSnap = true;
       if (snapData.restricted) {
         lastSnapshot = null;
       } else {
@@ -275,18 +323,19 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
         lastSnapshot = snapData.snapshot;
         totalSavedTokens += diff.savedTokens || 0;
         pageContextText = diff.text;
+        isFullSnap = !diff.isDelta;
       }
 
+      const needVision = !snapData.restricted && (
+        visionPref === 'always' ||
+        forceNextVision ||
+        (visionPref === 'smart' && (step === 1 || isFullSnap || prevStepFailed))
+      );
+      forceNextVision = false;
+
       let screenshotDataUrl = null;
-      if (settings.visionMode && !snapData.restricted) {
-        try {
-          screenshotDataUrl = await chrome.tabs.captureVisibleTab(null, {
-            format: 'jpeg',
-            quality: 55,
-          });
-        } catch (_) {
-          // Continue with text-only snapshot if capture fails
-        }
+      if (needVision) {
+        screenshotDataUrl = await captureSoMScreenshot(tabId);
       }
 
       const messages = buildAgentMessages(
@@ -339,6 +388,14 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
           return;
         }
 
+        if (actionObj.action === 'see_screen') {
+          forceNextVision = true;
+          emitEvent({ kind: 'action', step: displayStep, action: actionObj, status: 'running' });
+          emitEvent({ kind: 'result', step: displayStep, action: actionObj, ok: true, result: { note: 'Captured SoM screenshot' } });
+          runState.stepHistory.push({ step: displayStep, action: 'see_screen', ok: true, note: 'Visual view attached' });
+          break;
+        }
+
         if (actionObj.action === 'done') {
           sessionState.waitingForUser = false;
           sessionState.originalGoal = '';
@@ -378,6 +435,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
 
         try {
           const result = await executeTabActionOrNavigate(tabId, actionObj);
+          prevStepFailed = false;
           if (actionObj.action === 'extract' && result.text) {
             pendingExtractedText = result.text;
           }
@@ -400,6 +458,7 @@ async function runDirectApiLoop(goal, tabId, continueSession = false) {
             break;
           }
         } catch (err) {
+          prevStepFailed = true;
           runState.stepHistory.push({
             step: displayStep,
             action: actionObj.action,

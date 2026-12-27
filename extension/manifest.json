@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CursorPilot — AI Browser Agent",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "minimum_chrome_version": "116",
   "description": "AI browser agent with an animated on-page cursor, low-token DOM analysis, and Gemini, OpenAI, Claude & custom API support.",
   "permissions": [

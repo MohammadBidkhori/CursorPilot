@@ -1,5 +1,5 @@
 import { t } from '../lib/i18n.js';
-import { DEFAULT_SETTINGS } from '../lib/protocol.js';
+import { DEFAULT_SETTINGS, normalizeVisionMode } from '../lib/protocol.js';
 import { DEFAULT_MODELS } from '../lib/providers.js';
 
 const el = (id) => document.getElementById(id);
@@ -60,6 +60,9 @@ function applyLanguage() {
   el('showCursorLabel').textContent = t(lang, 'showCursorLabel');
   el('showElementIdsLabel').textContent = t(lang, 'showElementIdsLabel');
   el('visionModeLabel').textContent = t(lang, 'visionModeLabel');
+  el('optVisionSmart').textContent = t(lang, 'visionModeSmart');
+  el('optVisionOff').textContent = t(lang, 'visionModeOff');
+  el('optVisionAlways').textContent = t(lang, 'visionModeAlways');
   el('visionModeHint').textContent = t(lang, 'visionModeHint');
   el('saveSettingsBtn').textContent = t(lang, 'saveSettings');
   el('setupBannerText').textContent = t(lang, 'setupBannerText');
@@ -119,7 +122,7 @@ function populateSettingsForm() {
   el('maxStepsInput').value = settings.maxSteps || 15;
   el('showCursorInput').checked = settings.showCursor !== false;
   el('showElementIdsInput').checked = Boolean(settings.showElementIds);
-  el('visionModeInput').checked = Boolean(settings.visionMode);
+  el('visionModeSelect').value = normalizeVisionMode(settings.visionMode);
   updateProviderFields();
 }
 
@@ -154,6 +157,7 @@ function actionLabel(actionName) {
     press_key: 'actionPressKey',
     navigate: 'actionNavigate',
     extract: 'actionExtract',
+    see_screen: 'actionSeeScreen',
     wait: 'actionWait',
     done: 'actionDone',
     snapshot: 'actionSnapshot',
@@ -412,7 +416,7 @@ el('settingsForm').addEventListener('submit', async (e) => {
     maxSteps: Math.max(1, Math.min(40, Number(el('maxStepsInput').value) || 15)),
     showCursor: el('showCursorInput').checked,
     showElementIds: el('showElementIdsInput').checked,
-    visionMode: el('visionModeInput').checked,
+    visionMode: normalizeVisionMode(el('visionModeSelect').value),
   };
   const res = await chrome.runtime.sendMessage({ type: 'SAVE_SETTINGS', settings: next });
   if (res?.ok) {

@@ -7,9 +7,16 @@ export const DEFAULT_SETTINGS = {
   language: 'fa', // 'fa' | 'en'
   showCursor: true,
   showElementIds: false,
-  visionMode: false,
+  visionMode: 'smart', // 'smart' | 'off' | 'always'
   maxSteps: 15,
 };
+
+export function normalizeVisionMode(val) {
+  if (val === 'smart' || val === 'off' || val === 'always') return val;
+  if (val === true) return 'always';
+  if (val === false) return 'off';
+  return 'smart';
+}
 
 const TAG_SYMBOL = {
   a: 'L',
@@ -231,8 +238,8 @@ export function buildSystemPrompt(lang = 'fa') {
     'Actions (name + fields):',
     'click(id) | type(id,text,submit?:bool,clear?:bool) | select(id,value) | hover(id)',
     'scroll(direction:"down"|"up"|"top"|"bottom",amount?:num) | press_key(key) | navigate(url)',
-    'extract(selector?) | wait(ms) | ask_user(question) | done(summary)',
-    'Rules: "action" is always a string name, never nested. Target by latest [id]. On RESTRICTED_PAGE, call navigate first. Answer from TXT when enough; call extract at most once then done. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed or already-done actions. Call done when finished.',
+    'extract(selector?) | see_screen() | wait(ms) | ask_user(question) | done(summary)',
+    'Rules: "action" is always a string name, never nested. Target by latest [id]. On RESTRICTED_PAGE, call navigate first. If a search bar opens a modal/overlay, click it first or verify the real input [id]; use see_screen if layout/popups are unclear. Answer from TXT when enough; call extract at most once then done. Batch independent form fills+submit when safe. Use ask_user for personal info/login/CAPTCHA. Never repeat failed or already-done actions. Call done when finished.',
   ].join('\n');
 }
 
@@ -276,6 +283,7 @@ const VALID_ACTIONS = new Set([
   'press_key',
   'navigate',
   'extract',
+  'see_screen',
   'wait',
   'ask_user',
   'done',
