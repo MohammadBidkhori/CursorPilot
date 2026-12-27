@@ -4,7 +4,7 @@ import {
   estimateTokens,
 } from '../extension/lib/protocol.js';
 
-function makeScenario(name, url, title, elementCount, rawHtmlChars, textExcerpt) {
+function makeScenario(name, url, title, elementCount, textExcerpt) {
   const elements = [];
   const tags = ['a', 'button', 'input', 'a', 'select'];
   for (let i = 1; i <= elementCount; i++) {
@@ -49,25 +49,21 @@ function makeScenario(name, url, title, elementCount, rawHtmlChars, textExcerpt)
     ),
   };
 
-  const rawHtmlTokens = Math.ceil(rawHtmlChars / 4);
   const fullJsonTokens = estimateTokens(JSON.stringify(snap1));
   const compactText = formatCompactSnapshot(snap1);
   const compactTokens = estimateTokens(compactText);
   const diff = computeSnapshotDiff(snap1, snap2);
   const deltaTokens = estimateTokens(diff.text);
 
-  const vsHtml = (((rawHtmlTokens - compactTokens) / rawHtmlTokens) * 100).toFixed(1);
   const vsJson = (((fullJsonTokens - compactTokens) / fullJsonTokens) * 100).toFixed(1);
   const deltaSavings = (((compactTokens - deltaTokens) / compactTokens) * 100).toFixed(1);
 
   return {
     name,
     elementCount,
-    rawHtmlTokens,
     fullJsonTokens,
     compactTokens,
     deltaTokens,
-    vsHtml,
     vsJson,
     deltaSavings,
     isDelta: diff.isDelta,
@@ -80,7 +76,6 @@ const scenarios = [
     'https://example.com/login',
     'Sign in to Example',
     8,
-    18000,
     'Sign in to your account to continue. Enter your email and password below.'
   ),
   makeScenario(
@@ -88,7 +83,6 @@ const scenarios = [
     'https://shop.example.com/item/123',
     'Wireless Noise-Canceling Headphones',
     45,
-    115000,
     'Experience studio-grade sound with active noise cancellation, 40-hour battery life, and fast USB-C charging.'
   ),
   makeScenario(
@@ -96,15 +90,14 @@ const scenarios = [
     'https://portal.example.com/dashboard',
     'Developer Portal & Knowledge Base',
     90,
-    240000,
     'Welcome to the developer portal. Browse guides, manage API keys, inspect usage metrics, and configure webhooks.'
   ),
 ];
 
-console.log('| Page Type | Elements | Raw HTML | JSON DOM | CursorPilot v1.3 Compact | Step-2 Delta | Savings vs HTML | Delta Savings |');
-console.log('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |');
+console.log('| Page Type | Elements | JSON DOM | CursorPilot v1.3 Compact | Step-2 Delta | Savings vs JSON | Delta Savings |');
+console.log('| :--- | :---: | :---: | :---: | :---: | :---: | :---: |');
 for (const s of scenarios) {
   console.log(
-    `| ${s.name} | ${s.elementCount} | ~${s.rawHtmlTokens.toLocaleString()} | ~${s.fullJsonTokens.toLocaleString()} | **~${s.compactTokens.toLocaleString()}** | **~${s.deltaTokens.toLocaleString()}** | **${s.vsHtml}%** | **${s.deltaSavings}%** |`
+    `| ${s.name} | ${s.elementCount} | ~${s.fullJsonTokens.toLocaleString()} | **~${s.compactTokens.toLocaleString()}** | **~${s.deltaTokens.toLocaleString()}** | **${s.vsJson}%** | **${s.deltaSavings}%** |`
   );
 }

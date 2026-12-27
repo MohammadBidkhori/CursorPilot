@@ -24,19 +24,19 @@
 
 Most AI browser agents burn **thousands of tokens per click** by dumping raw HTML or sending heavy screenshots on every single turn.
 
-**CursorPilot v1.3** flips that around: it uses **symbolic DOM compression**, **delta diffing**, **multi-action batching**, **goal-relevance scoring**, and **prompt caching** to achieve up to **98.6% token reduction vs. raw HTML** and **up to 97.1% smaller follow-up turns** — while giving you a smooth, Claude-inspired **animated AI mouse cursor** right on your screen.
+**CursorPilot v1.3** flips that around: it uses **symbolic DOM compression**, **delta diffing**, **multi-action batching**, **goal-relevance scoring**, and **prompt caching** to achieve up to **65.8% token reduction vs. full JSON DOM snapshots** and **up to 97.1% smaller follow-up turns** — while giving you a smooth, Claude-inspired **animated AI mouse cursor** right on your screen.
 
 ### Token Efficiency Benchmark
 
-Measured directly with [`node scripts/benchmark-tokens.mjs`](scripts/benchmark-tokens.mjs):
+Measured with [`node scripts/benchmark-tokens.mjs`](scripts/benchmark-tokens.mjs) on synthetic test fixtures:
 
-| Page Type | Elements | Raw HTML | JSON DOM | CursorPilot v1.3 Compact | Step-2 Delta | Savings vs HTML | Delta Savings |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Login / Auth Form | 8 | ~4,500 | ~267 | **~102** | **~24** | **97.7%** | **76.5%** |
-| E-Commerce Product Page | 45 | ~28,750 | ~1,255 | **~446** | **~24** | **98.4%** | **94.6%** |
-| Large Portal / Docs Page | 90 | ~60,000 | ~2,436 | **~834** | **~24** | **98.6%** | **97.1%** |
+| Page Type | Elements | JSON DOM | CursorPilot v1.3 Compact | Step-2 Delta | Savings vs JSON | Delta Savings |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Login / Auth Form | 8 | ~267 | **~102** | **~24** | **61.8%** | **76.5%** |
+| E-Commerce Product Page | 45 | ~1,255 | **~446** | **~24** | **64.5%** | **94.6%** |
+| Large Portal / Docs Page | 90 | ~2,436 | **~834** | **~24** | **65.8%** | **97.1%** |
 
-> *Estimates use `Math.ceil(chars / 4)`. Actual token counts vary slightly by tokenizer.*
+> *Scenarios are synthetic fixtures and estimates use `Math.ceil(chars / 4)`. Actual token counts vary slightly by tokenizer.*
 
 ---
 
